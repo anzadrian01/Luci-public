@@ -26,20 +26,17 @@ The owner's name, family, towns, Pages and accounts were removed from her instru
 
 ## Build steps
 1. ✅ Accounts and sign-in
-2. Tag every chat, alarm, to-do, note and setting with its account, and test that no account can see another's
+2. ✅ Each account's data kept apart (`tenancy.js`): its own tables (`u_<id>_luci_alarms` and so on) and its own file folder (`u/<id>/`), timed jobs run per account, and an admin can delete an account with all its data
 3. Key page: each buyer adds their own Groq, Gemini and OpenAI keys, stored encrypted, shown only as the last 4 characters, deletable anytime; no fallback to the owner's keys
 4. Profile: each buyer's name and city in her instructions, weather and news
-5. Timed jobs (alarms, reminders, morning brief) run for each account separately
-6. Hide the remaining owner-only tools (Control Center media, agents, Core skills) from buyers
-7. Account sign-in in LUCI Desktop, LUCI USB and the phone app
-8. Admin: delete a buyer and all their data and files
+5. Hide the remaining owner-only tools (Control Center media, agents, Core skills) from buyers
+6. Account sign-in in LUCI Desktop, LUCI USB and the phone app
 
-Until steps 2 and 3 are done, every account shares one chat history and the Worker's own keys, so
-**don't invite buyers yet**.
+Until step 3 is done, every account uses the Worker's own AI keys, so **don't invite buyers yet**.
 
 ## Setting up the Worker (later, not done yet)
-1. Create the D1 databases `luci-public` and `luci-public-knowledge`, and the R2 bucket `luci-public-files`; put their IDs in `wrangler.toml`.
-2. Apply `migrations/knowledge/0001_knowledge_base.sql` to `luci-public-knowledge`.
+1. ✅ The D1 database `luci-public` exists (empty, Dec 20) with `migrations/luci-public/0001_shared_tables.sql` applied. Create the R2 bucket `luci-public-files`.
+2. Copy in the skills and instructions buyers should get (the shared library starts empty).
 3. Add secrets: `LUCI_SETUP_CODE` (used once to make the admin), `LUCI_SESSION_SECRET` (64 random hex characters), and `LUCI_CONTACT_EMAIL` for the terms and privacy pages.
 4. Copy LUCI's identity reference images into the new bucket.
 5. Deploy, open the site, choose "I have an invite code" and enter the setup code to make the admin account.

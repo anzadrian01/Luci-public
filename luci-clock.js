@@ -16,12 +16,12 @@ const NOTIFY = ["telegram", "call"];
 const str = (v, n = 500) => String(v ?? "").trim().slice(0, n);
 const iso = ms => new Date(ms).toISOString();
 
-let columnsReady = false;
-export function _resetClockForTests() { columnsReady = false; }
+let columnsReady = new WeakSet(); // per account database
+export function _resetClockForTests() { columnsReady = new WeakSet(); }
 
 // Adds the clock columns to luci_alarms once per Worker instance (same pattern as the other CREATE TABLE checks).
 export async function ensureClockColumns(env) {
-  if (columnsReady) return;
+  if (columnsReady.has(env.DB)) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS luci_alarms (id TEXT PRIMARY KEY,title TEXT NOT NULL,at TEXT NOT NULL,done INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,repeat TEXT NOT NULL DEFAULT '',kind TEXT NOT NULL DEFAULT 'alarm',agenda INTEGER NOT NULL DEFAULT 0)").run();
   const info = await env.DB.prepare("PRAGMA table_info(luci_alarms)").all();
   const have = new Set((info.results || []).map(c => c.name));
@@ -30,7 +30,7 @@ export async function ensureClockColumns(env) {
     if (have.has(col)) continue;
     await env.DB.prepare("ALTER TABLE luci_alarms ADD COLUMN " + col + " " + type).run().catch(e => { if (!/duplicate column/i.test(String(e?.message || e))) throw e; });
   }
-  columnsReady = true;
+  columnsReady.add(env.DB);
 }
 
 // ---------- time helpers ----------

@@ -1,5 +1,5 @@
 # LUCI Buyer Edition: its own Worker, database and file bucket, separate from the owner's offic8luci.
-# Not deployed yet. Fill in the IDs after creating the database and bucket (see README.md).
+# Not deployed yet. The database exists (empty, created Dec 20); the file bucket isn't made yet (see README.md).
 name = "luci-public"
 main = "worker.js"
 compatibility_date = "2026-12-10"
@@ -8,13 +8,13 @@ keep_vars = true
 [[d1_databases]]
 binding = "DB"
 database_name = "luci-public"
-database_id = "REPLACE_WITH_NEW_D1_ID"
+database_id = "8aff0c9f-257d-4e75-8a72-049298ae22a4"
 
-# Shared, read-only skill library for every account (only admins can change it)
+# The shared skill library lives in the same database (knowledge_* tables; only admins change it)
 [[d1_databases]]
 binding = "KNOWLEDGE_DB"
-database_name = "luci-public-knowledge"
-database_id = "REPLACE_WITH_NEW_KNOWLEDGE_D1_ID"
+database_name = "luci-public"
+database_id = "8aff0c9f-257d-4e75-8a72-049298ae22a4"
 
 [[r2_buckets]]
 binding = "FILES"

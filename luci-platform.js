@@ -42,9 +42,9 @@ async function luciCoreProxy(env,path,method="GET",body=null){
  return new Response(await response.arrayBuffer(),{status:response.status,headers:outHeaders});
 }
 
-let schemaReady=false; // one schema check per Worker instance (D1 reads)
+const schemaReady=new WeakSet(); // one schema check per Worker instance (D1 reads)
 async function init(env){
- if(schemaReady)return;
+ if(schemaReady.has(env.DB))return;
  const sql=[
  "CREATE TABLE IF NOT EXISTS luci_tasks(id TEXT PRIMARY KEY,agent_id TEXT,skill TEXT,task TEXT NOT NULL,status TEXT NOT NULL,result TEXT,error TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS luci_pages(id TEXT PRIMARY KEY,name TEXT NOT NULL,page_id TEXT NOT NULL,token_binding TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
@@ -54,7 +54,7 @@ async function init(env){
  "CREATE TABLE IF NOT EXISTS luci_character_references(name TEXT PRIMARY KEY,object_key TEXT NOT NULL,sort_order INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL)"
  ];
  for(const q of sql) await env.DB.prepare(q).run();
- schemaReady=true;
+ schemaReady.add(env.DB);
 }
 const authorized=(req,env)=>isOwner(req,env);
 async function providerTest(env,p,model){
@@ -299,7 +299,7 @@ async function openaiImage(env,model,prompt,refs){
    LUCI_IMAGE_COOLDOWN_MAX_MIN minutes, default 15, so a fixed key such as one with billing just turned on
    is tried again soon). Routes on cooldown are skipped, and the next route is tried at once. */
 const GEMINI_IMAGE_BUDGET_MS=150000;
-let imageCooldownTableReady=false;
+const imageCooldownTableReady=new WeakSet();
 export function imageFallbackModels(env,primary){
  const list=String(env.LUCI_IMAGE_FALLBACK_MODELS??"gemini-2.5-flash-image").split(",").map(x=>x.trim()).filter(Boolean);
  return [...new Set(list)].filter(x=>x!==primary).slice(0,4);
@@ -312,8 +312,8 @@ export async function geminiImageRoutes(env){
  return routes;
 }
 async function ensureImageCooldownTable(env){
- if(imageCooldownTableReady)return;
- await env.DB.prepare("CREATE TABLE IF NOT EXISTS luci_image_cooldowns(route TEXT NOT NULL,model TEXT NOT NULL,until TEXT NOT NULL,google_until TEXT,reason TEXT,updated_at TEXT NOT NULL,PRIMARY KEY(route,model))").run();imageCooldownTableReady=true;
+ if(imageCooldownTableReady.has(env.DB))return;
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS luci_image_cooldowns(route TEXT NOT NULL,model TEXT NOT NULL,until TEXT NOT NULL,google_until TEXT,reason TEXT,updated_at TEXT NOT NULL,PRIMARY KEY(route,model))").run();imageCooldownTableReady.add(env.DB);
 }
 async function imageCooldowns(env){
  const map=new Map();if(!env.DB)return map;

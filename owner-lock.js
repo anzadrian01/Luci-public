@@ -17,6 +17,9 @@
 //   POST /api/account/invites        {role, note, days}            admin: make an invite code (shown once)
 //   GET  /api/account/users                                        admin: list accounts (no PINs, no keys)
 //   POST /api/account/users/<id>     {status: active|paused}       admin: pause or restore an account
+//   DELETE /api/account/users/<id>                                 admin: delete an account with all its chats, settings and files
+
+import { deleteAccountData } from "./tenancy.js";
 
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -46,23 +49,25 @@ export function pinProblem(pin) {
   return "";
 }
 
+// Accounts always live in the shared database, never in one account's own tables.
+const adb = env => env.RAW_DB || env.DB;
 const readyDbs = new WeakSet();
 export async function ensureAccounts(env) {
-  if (readyDbs.has(env.DB)) return;
-  await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS luci_users(id TEXT PRIMARY KEY,handle TEXT NOT NULL UNIQUE,display_name TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'buyer',status TEXT NOT NULL DEFAULT 'active',pin_salt TEXT NOT NULL,pin_hash TEXT NOT NULL,pin_iter INTEGER NOT NULL,pin_version INTEGER NOT NULL DEFAULT 1,fails INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,last_seen TEXT)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS luci_invites(code_hash TEXT PRIMARY KEY,role TEXT NOT NULL DEFAULT 'buyer',note TEXT,created_by TEXT,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,used_by TEXT,used_at TEXT)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS luci_settings(key TEXT PRIMARY KEY,value TEXT,updated_at TEXT NOT NULL)")
+  if (readyDbs.has(adb(env))) return;
+  await adb(env).batch([
+    adb(env).prepare("CREATE TABLE IF NOT EXISTS luci_users(id TEXT PRIMARY KEY,handle TEXT NOT NULL UNIQUE,display_name TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'buyer',status TEXT NOT NULL DEFAULT 'active',pin_salt TEXT NOT NULL,pin_hash TEXT NOT NULL,pin_iter INTEGER NOT NULL,pin_version INTEGER NOT NULL DEFAULT 1,fails INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,last_seen TEXT)"),
+    adb(env).prepare("CREATE TABLE IF NOT EXISTS luci_invites(code_hash TEXT PRIMARY KEY,role TEXT NOT NULL DEFAULT 'buyer',note TEXT,created_by TEXT,created_at TEXT NOT NULL,expires_at TEXT NOT NULL,used_by TEXT,used_at TEXT)"),
+    adb(env).prepare("CREATE TABLE IF NOT EXISTS luci_settings(key TEXT PRIMARY KEY,value TEXT,updated_at TEXT NOT NULL)")
   ]);
-  readyDbs.add(env.DB);
+  readyDbs.add(adb(env));
 }
 
 let cachedSecret = null;
 async function sessionSecret(env) {
   if (env.LUCI_SESSION_SECRET) return String(env.LUCI_SESSION_SECRET);
   if (cachedSecret) return cachedSecret;
-  await env.DB.prepare("INSERT INTO luci_settings(key,value,updated_at) VALUES('session_secret',?,?) ON CONFLICT(key) DO NOTHING").bind(randomHex(32), nowIso()).run();
-  return (cachedSecret = (await env.DB.prepare("SELECT value FROM luci_settings WHERE key='session_secret'").first())?.value);
+  await adb(env).prepare("INSERT INTO luci_settings(key,value,updated_at) VALUES('session_secret',?,?) ON CONFLICT(key) DO NOTHING").bind(randomHex(32), nowIso()).run();
+  return (cachedSecret = (await adb(env).prepare("SELECT value FROM luci_settings WHERE key='session_secret'").first())?.value);
 }
 const signToken = async (env, user, exp) => hmac(await sessionSecret(env), "luci-user:" + user.id + ":" + exp + ":" + user.pin_version);
 
@@ -70,7 +75,7 @@ const userCache = new Map();
 async function loadUser(env, id, fresh = false) {
   const hit = userCache.get(id);
   if (!fresh && hit && Date.now() - hit.at < USER_CACHE_MS) return hit.user;
-  const user = await env.DB.prepare("SELECT id,handle,display_name,role,status,pin_version FROM luci_users WHERE id=?").bind(id).first();
+  const user = await adb(env).prepare("SELECT id,handle,display_name,role,status,pin_version FROM luci_users WHERE id=?").bind(id).first();
   userCache.set(id, { at: Date.now(), user });
   return user;
 }
@@ -100,9 +105,9 @@ export async function pinLogin(req, env) {
   await ensureAccounts(env);
   let b = {}; try { b = await req.json(); } catch {}
   const pin = str(b.pin ?? b.password, 64), handle = str(b.handle ?? b.name ?? b.email, 64).toLowerCase();
-  let user = handle ? await env.DB.prepare("SELECT * FROM luci_users WHERE handle=?").bind(handle).first() : null;
+  let user = handle ? await adb(env).prepare("SELECT * FROM luci_users WHERE handle=?").bind(handle).first() : null;
   if (!handle) { // one-account installs can keep signing in with the PIN alone
-    const rows = (await env.DB.prepare("SELECT * FROM luci_users LIMIT 2").all()).results || [];
+    const rows = (await adb(env).prepare("SELECT * FROM luci_users LIMIT 2").all()).results || [];
     if (rows.length === 1) user = rows[0];
   }
   const wrong = { status: 401, body: { ok: false, error: "Wrong name or PIN." } };
@@ -111,18 +116,18 @@ export async function pinLogin(req, env) {
   if (user.locked_until > Date.now()) return { status: 429, body: { ok: false, error: "Too many wrong PINs. Try again in " + Math.ceil((user.locked_until - Date.now()) / 60000) + " min." } };
   if (!pin || !sameText(await pinHash(pin, user.pin_salt, user.pin_iter), user.pin_hash)) {
     const fails = user.fails + 1, lock = fails >= MAX_FAILS;
-    await env.DB.prepare("UPDATE luci_users SET fails=?,locked_until=? WHERE id=?").bind(lock ? 0 : fails, lock ? Date.now() + LOCK_MS : 0, user.id).run();
+    await adb(env).prepare("UPDATE luci_users SET fails=?,locked_until=? WHERE id=?").bind(lock ? 0 : fails, lock ? Date.now() + LOCK_MS : 0, user.id).run();
     await new Promise(r => setTimeout(r, 800));
     return lock ? { status: 429, body: { ok: false, error: "Too many wrong PINs. Locked for 15 minutes." } } : wrong;
   }
-  await env.DB.prepare("UPDATE luci_users SET fails=0,locked_until=0,last_seen=? WHERE id=?").bind(nowIso(), user.id).run();
+  await adb(env).prepare("UPDATE luci_users SET fails=0,locked_until=0,last_seen=? WHERE id=?").bind(nowIso(), user.id).run();
   return { status: 200, body: await issue(env, user) };
 }
 
 async function createUser(env, { handle, name, pin, role }) {
   const salt = randomHex(16), at = nowIso();
   const user = { id: crypto.randomUUID(), handle, display_name: name, role, status: "active", pin_salt: salt, pin_hash: await pinHash(pin, salt), pin_iter: PIN_ITER, pin_version: 1 };
-  await env.DB.prepare("INSERT INTO luci_users(id,handle,display_name,role,status,pin_salt,pin_hash,pin_iter,pin_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)")
+  await adb(env).prepare("INSERT INTO luci_users(id,handle,display_name,role,status,pin_salt,pin_hash,pin_iter,pin_version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,?,?)")
     .bind(user.id, handle, name, role, "active", salt, user.pin_hash, PIN_ITER, at, at).run();
   return user;
 }
@@ -133,33 +138,33 @@ async function join(req, env) {
   if (!code) return j({ ok: false, error: "Enter your invite code." }, 400);
   if (!HANDLE_RE.test(handle)) return j({ ok: false, error: "Pick a sign-in name of 3 to 64 letters, numbers, dots, dashes or @." }, 400);
   const bad = pinProblem(pin); if (bad) return j({ ok: false, error: bad }, 400);
-  if (await env.DB.prepare("SELECT 1 FROM luci_users WHERE handle=?").bind(handle).first()) return j({ ok: false, error: "That sign-in name is taken." }, 409);
+  if (await adb(env).prepare("SELECT 1 FROM luci_users WHERE handle=?").bind(handle).first()) return j({ ok: false, error: "That sign-in name is taken." }, 409);
   // First admin: the LUCI_SETUP_CODE secret, only while no admin exists.
   const setup = String(env.LUCI_SETUP_CODE || "").trim();
-  const hasAdmin = await env.DB.prepare("SELECT 1 FROM luci_users WHERE role='admin' LIMIT 1").first();
+  const hasAdmin = await adb(env).prepare("SELECT 1 FROM luci_users WHERE role='admin' LIMIT 1").first();
   if (setup && !hasAdmin && sameText(code, setup)) {
     const user = await createUser(env, { handle, name, pin, role: "admin" });
     return j(await issue(env, user));
   }
   const codeHash = await sha("luci-invite:" + code);
-  const inv = await env.DB.prepare("SELECT * FROM luci_invites WHERE code_hash=?").bind(codeHash).first();
+  const inv = await adb(env).prepare("SELECT * FROM luci_invites WHERE code_hash=?").bind(codeHash).first();
   if (!inv || inv.used_by || inv.expires_at < nowIso()) { await new Promise(r => setTimeout(r, 800)); return j({ ok: false, error: "That invite code isn't valid or was already used." }, 403); }
   // Claim the invite first so one code can only ever make one account.
-  const claim = await env.DB.prepare("UPDATE luci_invites SET used_by='pending',used_at=? WHERE code_hash=? AND used_by IS NULL").bind(nowIso(), codeHash).run();
+  const claim = await adb(env).prepare("UPDATE luci_invites SET used_by='pending',used_at=? WHERE code_hash=? AND used_by IS NULL").bind(nowIso(), codeHash).run();
   if (!claim.meta?.changes) return j({ ok: false, error: "That invite code was already used." }, 403);
   const user = await createUser(env, { handle, name, pin, role: inv.role === "admin" ? "admin" : "buyer" });
-  await env.DB.prepare("UPDATE luci_invites SET used_by=? WHERE code_hash=?").bind(user.id, codeHash).run();
+  await adb(env).prepare("UPDATE luci_invites SET used_by=? WHERE code_hash=?").bind(user.id, codeHash).run();
   return j(await issue(env, user));
 }
 
 async function changePin(req, env, me) {
   let b = {}; try { b = await req.json(); } catch {}
   const pin = str(b.pin, 64), next = str(b.new_pin, 64);
-  const row = await env.DB.prepare("SELECT * FROM luci_users WHERE id=?").bind(me.id).first();
+  const row = await adb(env).prepare("SELECT * FROM luci_users WHERE id=?").bind(me.id).first();
   if (!row || !sameText(await pinHash(pin, row.pin_salt, row.pin_iter), row.pin_hash)) { await new Promise(r => setTimeout(r, 800)); return j({ ok: false, error: "Your current PIN is wrong." }, 401); }
   const bad = pinProblem(next); if (bad) return j({ ok: false, error: bad }, 400);
   const salt = randomHex(16), hash = await pinHash(next, salt);
-  await env.DB.prepare("UPDATE luci_users SET pin_salt=?,pin_hash=?,pin_iter=?,pin_version=pin_version+1,updated_at=? WHERE id=?").bind(salt, hash, PIN_ITER, nowIso(), me.id).run();
+  await adb(env).prepare("UPDATE luci_users SET pin_salt=?,pin_hash=?,pin_iter=?,pin_version=pin_version+1,updated_at=? WHERE id=?").bind(salt, hash, PIN_ITER, nowIso(), me.id).run();
   userCache.delete(me.id);
   return j(await issue(env, await loadUser(env, me.id, true)));
 }
@@ -179,11 +184,11 @@ export async function accountRoute(req, env, url) {
     const role = b.role === "admin" ? "admin" : "buyer", days = Math.min(30, Math.max(1, Number(b.days) || 7));
     const code = randomHex(4).toUpperCase() + "-" + randomHex(4).toUpperCase() + "-" + randomHex(4).toUpperCase();
     const expires = new Date(Date.now() + days * 86400000).toISOString();
-    await env.DB.prepare("INSERT INTO luci_invites(code_hash,role,note,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(await sha("luci-invite:" + code), role, str(b.note, 200), me.id, nowIso(), expires).run();
+    await adb(env).prepare("INSERT INTO luci_invites(code_hash,role,note,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(await sha("luci-invite:" + code), role, str(b.note, 200), me.id, nowIso(), expires).run();
     return j({ ok: true, code, role, expires_at: expires, note: "This code is shown only once." });
   }
   if (p === "/api/account/users" && m === "GET") {
-    const rows = (await env.DB.prepare("SELECT id,handle,display_name,role,status,created_at,last_seen FROM luci_users ORDER BY created_at").all()).results || [];
+    const rows = (await adb(env).prepare("SELECT id,handle,display_name,role,status,created_at,last_seen FROM luci_users ORDER BY created_at").all()).results || [];
     return j({ ok: true, users: rows.map(r => ({ ...publicUser(r), created_at: r.created_at, last_seen: r.last_seen })) });
   }
   const um = p.match(/^\/api\/account\/users\/([0-9a-f-]{36})$/);
@@ -192,9 +197,19 @@ export async function accountRoute(req, env, url) {
     const status = b.status === "paused" ? "paused" : b.status === "active" ? "active" : "";
     if (!status) return j({ error: "Send status active or paused." }, 400);
     if (um[1] === me.id && status === "paused") return j({ error: "You can't pause your own account." }, 400);
-    const r = await env.DB.prepare("UPDATE luci_users SET status=?,updated_at=? WHERE id=?").bind(status, nowIso(), um[1]).run();
+    const r = await adb(env).prepare("UPDATE luci_users SET status=?,updated_at=? WHERE id=?").bind(status, nowIso(), um[1]).run();
     userCache.delete(um[1]);
     return r.meta?.changes ? j({ ok: true, id: um[1], status }) : j({ error: "No such account." }, 404);
+  }
+  if (um && m === "DELETE") {
+    if (um[1] === me.id) return j({ error: "You can't delete your own account." }, 400);
+    const row = await adb(env).prepare("SELECT id FROM luci_users WHERE id=?").bind(um[1]).first();
+    if (!row) return j({ error: "No such account." }, 404);
+    await adb(env).prepare("UPDATE luci_users SET status='paused',updated_at=? WHERE id=?").bind(nowIso(), um[1]).run();
+    userCache.delete(um[1]);
+    await deleteAccountData(env, um[1]);
+    await adb(env).prepare("DELETE FROM luci_users WHERE id=?").bind(um[1]).run();
+    return j({ ok: true, id: um[1], deleted: true });
   }
   return j({ error: "Not found." }, 404);
 }

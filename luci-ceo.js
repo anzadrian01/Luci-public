@@ -119,16 +119,16 @@ async function importFromDrive(env, id) {
 }
 
 // ---------- CEO tasks ----------
-let tasksReady = false;
+const tasksReady = new WeakSet(); // per account database
 async function ensureTasks(env) {
-  if (tasksReady) return;
+  if (tasksReady.has(env.DB)) return;
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS luci_ceo_tasks(
     id TEXT PRIMARY KEY, text TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'auto', status TEXT NOT NULL,
     handled_by TEXT, luci_reply TEXT, office_brief TEXT, office_reply TEXT, expect TEXT,
     outputs TEXT NOT NULL DEFAULT '[]', office_seen TEXT NOT NULL DEFAULT '[]', error TEXT,
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL, delegated_at TEXT, attachments TEXT NOT NULL DEFAULT '[]')`).run();
   try { await env.DB.prepare("ALTER TABLE luci_ceo_tasks ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'").run(); } catch {}
-  tasksReady = true;
+  tasksReady.add(env.DB);
 }
 const parse = (v, d) => { try { return v ? JSON.parse(v) : d; } catch { return d; } };
 function rowOut(r) {

@@ -16,7 +16,7 @@ export const PER_USER_TABLES = [
 ];
 // Tables every account shares (read by everyone, changed only by admins or the server).
 export const SHARED_TABLES = [
-  "luci_users", "luci_invites", "luci_file_owners", "luci_skill_sync", "luci_models", "luci_agents", "luci_agent_assignments",
+  "luci_users", "luci_invites", "luci_file_owners", "luci_models", "luci_agents", "luci_agent_assignments",
   "luci_character_references", "luci_reference_assets"
 ];
 // File folders every account shares: LUCI's 3D files, her characters and her identity pictures.

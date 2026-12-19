@@ -17,13 +17,10 @@ the OFFIC8 office link, the Ollama bridge, Rodin 3D, website publishing, Telegra
 Their code isn't here. `left-out.js` holds small stand-ins so the shared chat code keeps running.
 The owner's name, family, towns, Pages and accounts were removed from her instructions.
 
-## Skills copied from the owner's LUCI (`skill-sync.js`)
-Every 15 minutes the Worker reads the owner's skill library (luci-id, bound as `SOURCE_KNOWLEDGE_DB`, read-only)
-and copies new and changed skills here, so the owner's updates reach buyers. It holds back the owner's own identity
-and standing rules, office dispatch skills, anything naming the owner, family, towns, business, Pages or accounts,
-anything that looks like a key, token, phone number or email, items whose metadata says `"buyers": "never"`,
-and indexes that point at a held skill. Admins can see the list and run it now at `/api/skill-sync`.
-It never writes to the owner's library, and never touches skills made inside this edition.
+## Skills
+The shared skill library (`knowledge_items` in the luci-public database) got a one-time copy of the owner's
+shareable skills on Dec 20, 2026. Skills naming the owner, family, office or accounts were left out.
+There is no automatic copy; admins add or update skills here.
 
 ## Accounts (`owner-lock.js`)
 - Accounts are made only from invite codes. The first admin is made with the `LUCI_SETUP_CODE` secret,
@@ -44,7 +41,7 @@ Until step 3 is done, every account uses the Worker's own AI keys, so **don't in
 
 ## Setting up the Worker (later, not done yet)
 1. ✅ The D1 database `luci-public` exists (empty, Dec 20) with `migrations/luci-public/0001_shared_tables.sql` applied. Create the R2 bucket `luci-public-files`.
-2. Skills copy over by themselves on the first 15-minute run (see above). LUCI's identity and standing rules for buyers are this edition's own.
+2. ✅ Skills copied once (see above). LUCI's identity and standing rules for buyers are this edition's own.
 3. Add secrets: `LUCI_SETUP_CODE` (used once to make the admin), `LUCI_SESSION_SECRET` (64 random hex characters), and `LUCI_CONTACT_EMAIL` for the terms and privacy pages.
 4. Copy LUCI's identity reference images into the new bucket.
 5. Deploy, open the site, choose "I have an invite code" and enter the setup code to make the admin account.

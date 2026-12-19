@@ -16,6 +16,13 @@ binding = "KNOWLEDGE_DB"
 database_name = "luci-public"
 database_id = "8aff0c9f-257d-4e75-8a72-049298ae22a4"
 
+# The owner's own LUCI skill library (luci-id). Read only: skill-sync.js copies shareable skills from it
+# every 15 minutes and never writes to it.
+[[d1_databases]]
+binding = "SOURCE_KNOWLEDGE_DB"
+database_name = "luci-id"
+database_id = "e8f35547-f285-4421-9591-7ba4bec38e51"
+
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "luci-public-files"

@@ -1,0 +1,25 @@
+# LUCI Buyer Edition: its own Worker, database and file bucket, separate from the owner's offic8luci.
+# Not deployed yet. Fill in the IDs after creating the database and bucket (see README.md).
+name = "luci-public"
+main = "worker.js"
+compatibility_date = "2026-12-10"
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "luci-public"
+database_id = "REPLACE_WITH_NEW_D1_ID"
+
+# Shared, read-only skill library for every account (only admins can change it)
+[[d1_databases]]
+binding = "KNOWLEDGE_DB"
+database_name = "luci-public-knowledge"
+database_id = "REPLACE_WITH_NEW_KNOWLEDGE_D1_ID"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "luci-public-files"
+
+# 15-minute jobs and LUCI's 1-minute clock (alarms, reminders, timed tasks).
+[triggers]
+crons = ["*/15 * * * *", "* * * * *"]

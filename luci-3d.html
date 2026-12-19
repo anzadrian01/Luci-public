@@ -1,0 +1,1206 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d14">
+<title>LUCI · Open World</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d14;--glass:rgba(16,19,32,.72);--line:rgba(190,200,255,.14);--text:#eef1ff;--muted:#9aa3c4;--cyan:#86e9ff;--gold:#f0c987;--rose:#ff9db1;--green:#78e3b8;--violet:#b9a0ff;--red:#ff8a8a}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.5 "Lucida Sans Console","Lucida Console",Consolas,monospace;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:fixed;left:16px;top:14px;display:flex;gap:12px;align-items:center;z-index:5;pointer-events:none}
+.badge{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:9px 14px;border:1px solid var(--line);border-radius:16px;background:var(--glass);backdrop-filter:blur(16px)}
+.badge b{letter-spacing:4px;font-size:14px}.badge small{display:block;color:var(--muted);font-size:9px;letter-spacing:1.5px}
+.state{font-size:10px;letter-spacing:1px;color:var(--cyan);padding:7px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(16px);pointer-events:auto}
+.state i{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:8px;box-shadow:0 0 10px currentColor}
+.state.work{color:var(--gold)}.state.office{color:var(--violet)}.state.done{color:var(--green)}.state.err{color:var(--red)}
+.actwrap{position:relative;pointer-events:auto}.actmenu{position:absolute;top:110%;left:0;min-width:190px;max-height:60dvh;overflow:auto;display:none;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:14px;background:rgba(12,15,26,.92);backdrop-filter:blur(14px);z-index:9}.actmenu.show{display:flex}.actmenu b{font-size:8px;letter-spacing:2px;color:var(--muted);padding:8px 8px 4px}.actmenu button{background:none;border:0;text-align:left;padding:8px 10px;border-radius:9px;font-size:11px}.actmenu button:hover{background:rgba(134,233,255,.1)}
+.pad{position:fixed;left:18px;bottom:215px;width:124px;height:124px;border-radius:50%;border:1px solid var(--line);background:rgba(12,15,26,.35);backdrop-filter:blur(6px);z-index:5;touch-action:none;display:none}.pad i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(134,233,255,.35);border:1px solid rgba(134,233,255,.6)}body.touch .pad{display:block}body.panel-open .pad{display:none}
+.home{pointer-events:auto;color:var(--muted);text-decoration:none;font-size:10px;padding:7px 10px;border:1px solid var(--line);border-radius:12px;background:var(--glass)}
+.panel{position:fixed;right:14px;bottom:14px;width:min(380px,calc(100vw - 28px));max-height:calc(100dvh - 90px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;background:rgba(12,15,26,.62);backdrop-filter:blur(14px);z-index:6;overflow:hidden}
+.panel.min .page{display:none!important}
+.panel:not(.min) .pages{height:min(62dvh,560px)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:13px 6px;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);font-size:10px;letter-spacing:1.5px;position:relative}
+.tabs button.on{color:var(--text);border-bottom-color:var(--cyan)}
+.tabs .dot{position:absolute;top:7px;right:10px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--rose);color:#20101a;font-size:9px;line-height:16px;display:none}
+.tabs .dot.show{display:inline-block;animation:pop .6s ease}
+.tabs .fold{flex:0 0 70px;min-width:70px;font-size:10px;font-weight:800;letter-spacing:.8px;color:var(--rose);background:rgba(255,100,124,.10);border-left:1px solid var(--line);cursor:pointer;pointer-events:auto;z-index:3}
+.pages{display:flex;flex-direction:column;min-height:0}.page{flex:1;min-height:0;overflow:auto;padding:12px;display:none}.page.on{display:flex;flex-direction:column;gap:10px}
+.msgs{flex:1;display:flex;flex-direction:column;gap:9px;overflow:auto;min-height:0;padding-right:3px}
+.msg{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(20,26,46,.75);white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-width:92%}
+.msg.you{align-self:flex-end;background:rgba(48,44,30,.6);border-color:rgba(240,201,135,.25)}
+.msg .who{font-size:9px;letter-spacing:1.5px;color:var(--cyan);margin-bottom:4px}.msg.you .who{color:var(--gold)}.msg.office .who{color:var(--violet)}
+.msg .meta{font-size:9px;color:var(--muted);margin-top:6px}
+.msg .open{margin-top:8px;display:inline-block;border:1px solid var(--line);background:rgba(134,233,255,.08);border-radius:9px;padding:5px 9px;font-size:10px;color:var(--cyan)}
+.compose{display:flex;flex-direction:column;gap:7px;border-top:1px solid var(--line);padding:10px 12px 12px}
+.compose select{flex:1;min-width:0}.compose textarea{width:100%;min-height:44px;max-height:160px;resize:vertical;padding:10px;border-radius:12px;border:1px solid var(--line);background:rgba(8,10,20,.7);outline:none}
+.compose textarea:focus{border-color:rgba(134,233,255,.5)}
+.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.row>.grow{flex:1}
+.btn{border:1px solid var(--line);background:rgba(40,48,84,.6);padding:8px 12px;border-radius:11px;font-size:10px;letter-spacing:.5px}
+.btn:hover{border-color:rgba(134,233,255,.5)}.btn.pri{background:linear-gradient(120deg,#2e7ea3,#6458c2);border-color:rgba(134,233,255,.45)}
+.btn:disabled{opacity:.45;cursor:default}
+select,input[type=text],input[type=password],input[type=number]{padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(8,10,20,.75)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:none;border-radius:20px;padding:5px 10px;font-size:10px;color:var(--muted)}.chip.on{color:var(--text);border-color:var(--cyan);background:rgba(134,233,255,.08)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.card{border:1px solid var(--line);border-radius:14px;background:rgba(14,18,34,.8);overflow:hidden;cursor:pointer;display:flex;flex-direction:column;text-align:left;padding:0}
+.card:hover{border-color:rgba(134,233,255,.45)}
+.thumb{aspect-ratio:16/10;background:#0a0c16 center/cover no-repeat;display:grid;place-items:center;font-size:26px;color:var(--muted);position:relative}
+.thumb video{width:100%;height:100%;object-fit:cover}
+.card .t{padding:8px 9px 2px;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .s{padding:0 9px 9px;font-size:9px;color:var(--muted)}
+.tag{position:absolute;left:6px;top:6px;font-size:8px;letter-spacing:1px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.6)}
+.tag.office{color:var(--violet)}.tag.luci{color:var(--cyan)}
+.card.new{box-shadow:0 0 0 1px var(--rose),0 0 18px rgba(255,157,177,.35)}
+.task{border:1px solid var(--line);border-radius:12px;padding:9px 10px;font-size:10px;background:rgba(14,18,34,.7)}
+.task .st{font-size:9px;letter-spacing:1px}
+.st.done{color:var(--green)}.st.failed{color:var(--red)}.st.delegated,.st.office-working{color:var(--violet)}.st.thinking,.st.queued{color:var(--gold)}
+.sec{border:1px solid var(--line);border-radius:14px;padding:11px;display:flex;flex-direction:column;gap:8px;background:rgba(12,15,28,.6)}
+.sec h3{margin:0;font-size:10px;letter-spacing:2px;color:var(--cyan)}
+.sec label{font-size:10px;color:var(--muted);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.sec input[type=range]{width:55%}
+.assets{max-height:190px;overflow:auto;font-size:9px;display:flex;flex-direction:column;gap:3px}
+.asset{display:flex;gap:6px;align-items:center}.part{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;font-size:9px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.05)}.part.room span{color:var(--green)}.part.bg span{color:var(--muted);text-decoration:line-through}.part button{font-size:8px;padding:3px 6px;border-radius:7px;border:1px solid var(--line);background:none}.asset i{width:7px;height:7px;border-radius:50%;background:#444b63;flex:none}.asset i.ok{background:var(--green)}.asset span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{font-size:9px;color:var(--muted)}.editor-active .panel{border-color:rgba(134,233,255,.55)}.editor-active #view{cursor:crosshair}.collision-chip{font-size:9px;color:var(--green)}#brushSize{width:58%}
+.loader{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:4;padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(14px);font-size:10px;max-width:min(560px,90vw);display:none}
+.loader.show{display:block}.bar{height:3px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--violet));transition:width .2s}
+.placing{position:fixed;top:66px;left:50%;transform:translateX(-50%);z-index:7;padding:9px 14px;border-radius:12px;background:#2b2140;border:1px solid var(--violet);font-size:11px;display:none}.placing.show{display:block}
+.bubble{position:fixed;z-index:3;pointer-events:none;max-width:260px;padding:8px 11px;border-radius:12px;background:rgba(250,248,255,.94);color:#1b1b2b;font-size:11px;transform:translate(-50%,-100%);display:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.game-hint{position:fixed;left:18px;bottom:18px;z-index:4;padding:8px 12px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(7,13,24,.48);backdrop-filter:blur(10px);color:rgba(239,246,255,.82);font:10px/1.5 system-ui,sans-serif;letter-spacing:.5px;pointer-events:none}.game-hint b{color:#fff;font-weight:700}.bubble.show{display:block}.bubble:after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:rgba(250,248,255,.94);border-bottom:0}
+.viewer{position:fixed;inset:0;z-index:20;background:rgba(4,5,10,.82);backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center;padding:18px}
+.viewer.show{display:flex}
+.vbox{width:min(880px,100%);max-height:100%;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:#10131f;overflow:hidden}
+.vhead{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}.vhead b{flex:1;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vbody{overflow:auto;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;min-height:120px}
+.vbody img,.vbody video{max-width:100%;max-height:70vh;border-radius:10px}
+.vbody iframe{width:100%;height:72vh;border:0;border-radius:10px;background:#fff}
+.vbody pre{align-self:stretch;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.6;margin:0;padding:12px;border-radius:10px;background:#0a0c15;border:1px solid var(--line)}
+.vfoot{display:flex;gap:7px;flex-wrap:wrap;padding:11px 14px;border-top:1px solid var(--line)}
+.post{width:min(520px,100%);background:#fff;color:#1c1e21;border-radius:12px;overflow:hidden;font-family:system-ui,Segoe UI,Helvetica,Arial,sans-serif}
+.post .ph{display:flex;gap:10px;align-items:center;padding:12px}.post .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#6a5cff,#ff8fb1);display:grid;place-items:center;color:#fff;font-weight:700}
+.post .nm{font-weight:600;font-size:14px}.post .tm{font-size:12px;color:#65676b}
+.post .tx{padding:0 12px 12px;font-size:14px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.post .md{display:grid;gap:2px}.post .md img,.post .md video{width:100%;max-height:none;border-radius:0;display:block}
+.post .ac{display:flex;justify-content:space-around;border-top:1px solid #e4e6eb;margin:0 12px;padding:6px 0;color:#65676b;font-size:13px;font-weight:600}
+.toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:30;padding:9px 14px;border-radius:12px;background:#1c2236;border:1px solid var(--line);font-size:11px;display:none}.toast.show{display:block;animation:pop .4s}
+@keyframes pop{0%{transform:translateX(-50%) scale(.85)}60%{transform:translateX(-50%) scale(1.05)}100%{transform:translateX(-50%) scale(1)}}
+.tabs .dot.show{animation:none}
+@media(max-width:900px){.game-hint{left:8px;bottom:146px}.panel{left:8px;right:8px;width:auto;bottom:8px}.panel:not(.min) .pages{height:34dvh}.hud{left:8px;top:8px}.badge small{display:none}.grid{grid-template-columns:1fr 1fr}}
+
+#bootError{position:fixed;inset:16px 16px auto 16px;z-index:1000;display:none;max-height:45vh;overflow:auto;padding:14px 16px;border:1px solid #ff8a8a;border-radius:12px;background:rgba(35,8,14,.96);color:#fff;font:12px/1.5 Consolas,monospace;white-space:pre-wrap;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#bootError.show{display:block}#bootError b{color:#ffb0b0}
+</style></head><body>
+<div id="bootError"><b>LUCI 3D could not start</b><div id="bootErrorText"></div><div style="margin-top:8px;color:#d5c4c4">Copy this error and send it to ChatGPT.</div></div>
+<script>
+(()=>{const show=(label,detail)=>{const box=document.getElementById("bootError"),out=document.getElementById("bootErrorText");if(!box||!out)return;box.classList.add("show");out.textContent=label+"\\n"+String(detail||"Unknown error");};window.addEventListener("error",e=>show("Browser / module error",e.message+"\\n"+(e.filename||"")+" "+(e.lineno||"")+":"+(e.colno||"")));window.addEventListener("unhandledrejection",e=>show("Unhandled startup error",e.reason?.stack||e.reason?.message||e.reason));window.addEventListener("webglcontextlost",()=>show("Graphics context lost","The browser lost the WebGL graphics context."),true);})();
+</script>
+<canvas id="view"></canvas>
+<div class="hud"><div class="badge"><div><b>LUCI</b><small>OPEN WORLD · CEO</small></div></div><div class="state" id="state"><i></i>LOADING</div><div class="actwrap"><button class="home" id="actBtn">ACTIONS ▾</button><div class="actmenu" id="actMenu"></div></div><a class="home" href="/classic" title="Control Center and classic tools">⚙</a></div>
+<div class="bubble" id="bubble"></div>
+<div class="game-hint"><b>WASD</b> MOVE&nbsp; · &nbsp;<b>SHIFT</b> SPRINT&nbsp; · &nbsp;DRAG TO LOOK</div>
+<div class="pad" id="pad"><i id="padKnob"></i></div>
+<div class="placing" id="placing">Click the floor to place the spot · Esc to cancel</div>
+<div class="loader" id="loader"><span id="loadText">Loading…</span><div class="bar"><i id="loadBar"></i></div></div>
+<div class="toast" id="toast"></div>
+
+<aside class="panel min" id="panel">
+ <nav class="tabs">
+  <button data-tab="task" class="on">CHAT</button>
+  <button data-tab="out">OUTPUT<span class="dot" id="outDot">0</span></button>
+  <button data-tab="log">TASKS</button>
+  <button data-tab="set">GAME · SETTINGS</button>
+  <button class="fold" id="fold" type="button" title="Close settings panel">× HIDE</button>
+ </nav>
+ <div class="pages">
+ <section class="page on" id="p-task">
+  <div class="msgs" id="msgs"></div>
+ </section>
+
+
+
+ <section class="page" id="p-out">
+  <div class="chips" id="filters">
+   <button class="chip on" data-f="all">All</button><button class="chip" data-f="post">Posts</button><button class="chip" data-f="video">Videos</button><button class="chip" data-f="image">Images</button><button class="chip" data-f="audio">Audio</button><button class="chip" data-f="file">Files</button><button class="chip" data-f="text">Text</button>
+  </div>
+  <div class="grid" id="outGrid"></div>
+  <div class="note" id="outEmpty">No outputs yet. Give Luci a task.</div>
+ </section>
+
+ <section class="page" id="p-log"><div id="taskList" style="display:flex;flex-direction:column;gap:8px"></div></section>
+
+ <section class="page" id="p-set">
+  <div class="sec"><h3>ACCESS</h3>
+   <label>LUCI PIN <input type="password" id="adminKey" inputmode="numeric" autocomplete="current-password" placeholder="Your PIN" style="width:58%"></label>
+   <div class="row"><button class="btn pri" id="saveKey">SIGN IN</button><button class="btn" id="signOut">SIGN OUT</button><span class="note grow" id="linkStatus">Office link: checking…</span></div>
+   <div class="row"><input type="password" id="pin" placeholder="OFFIC8 app PIN" class="grow"><button class="btn" id="pair">PAIR OFFIC8</button></div>
+  </div>
+  <div class="sec"><h3>ROOM</h3>
+   <div class="note">A compact practice and work space. The old Japanese Winter map is disabled and is not loaded.</div>
+   <div class="row"><span class="chip on">WORK DESK</span><span class="chip on">TRAINING AREA</span><span class="chip on">COFFEE</span></div>
+  </div>
+  <div class="sec"><h3>LUCI</h3>
+   <label>Size <input type="range" id="charScale" min="0.6" max="1.4" step="0.01"></label>
+   <label>Martial arts while idle <input type="checkbox" id="martial"></label>
+   <label>Camera follows Luci <input type="checkbox" id="follow"></label>
+   <label>Shadows <input type="checkbox" id="shadows"></label>
+   <label>Voice replies <input type="checkbox" id="voice"></label>
+   <div class="row"><select id="clipTest" class="grow"></select><button class="btn" id="playTest">PLAY</button></div>
+  </div>
+ </section>
+ </div>
+ <div class="compose">
+   <textarea id="prompt" placeholder="Message Luci… or attach a spreadsheet and ask “top 10 by sales?”"></textarea>
+   <div class="chips" id="attachChips"></div>
+   <div class="row">
+    <button class="btn" id="attachBtn" title="Attach files (spreadsheets, documents, images)">📎</button><input type="file" id="attachInput" multiple hidden accept=".xlsx,.xlsm,.csv,.tsv,.docx,.pdf,.pptx,.txt,.md,.json,image/*">
+    <button class="btn" id="micBtn" title="Speak to Luci">🎤</button>
+    <select id="mode" title="Who should do it">
+     <option value="chat">Talk to Luci</option>
+     <option value="auto">Task · Luci decides</option>
+     <option value="office">Task · send to OFFIC8</option>
+    </select>
+    <span class="grow"></span>
+    <button class="btn pri" id="send">SEND ↗</button>
+   </div>
+    </div>
+</aside>
+
+<div class="viewer" id="viewer"><div class="vbox"><div class="vhead"><b id="vTitle">Output</b><button class="btn" id="vClose">✕</button></div><div class="vbody" id="vBody"></div><div class="vfoot" id="vFoot"></div></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const enc = p => p.split("/").map(encodeURIComponent).join("/");
+const assetUrl = p => "/3d/assets/" + enc(p);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// ---------- settings ----------
+const DEF = { mapScale: 1, mapRot: 0, floorOff: 0, hideCeil: false, roomPart: "", hiddenParts: [], autoRoom: true, charScale: 1, martial: true, follow: true, shadows: true, voice: true, spots: null };
+let S = { ...DEF };
+try { S = { ...DEF, ...JSON.parse(localStorage.getItem("luci3d") || "{}") }; } catch {}
+const save = () => { try { localStorage.setItem("luci3d", JSON.stringify(S)); } catch {} };
+// Owner session token from PIN sign-in (shared with the chat page: localStorage "luci-owner").
+let adminKey = ""; try { adminKey = localStorage.getItem("luci-owner") || ""; } catch {}
+function signedOut(msg) { adminKey = ""; try { localStorage.removeItem("luci-owner"); } catch {} switchTab("set"); $("adminKey").focus(); toast(msg || "Enter your PIN to use LUCI."); }
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (adminKey) headers.authorization = "Bearer " + adminKey;
+  if (opts.body && !(opts.body instanceof ArrayBuffer) && !(opts.body instanceof Blob) && !(opts.body instanceof FormData) && !headers["content-type"]) headers["content-type"] = "application/json";
+  const r = await fetch(path, { ...opts, headers });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/api/admin/login") signedOut(d.error);
+  if (!r.ok) throw Object.assign(Error(d.error || "Request failed (" + r.status + ")"), { status: r.status });
+  return d;
+}
+function toast(t, ms = 3200) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), ms); }
+function loader(text, frac) { const el = $("loader"); if (text == null) { el.classList.remove("show"); return; } el.classList.add("show"); $("loadText").textContent = text; $("loadBar").style.width = Math.round((frac || 0) * 100) + "%"; }
+
+// ---------- scene ----------
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = S.shadows; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x202b38); scene.fog = new THREE.Fog(0x202b38, 35, 90);
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 400); camera.position.set(6, 5.5, 8);
+const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.target.set(0, 1, 0); controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 1.5; controls.maxDistance = 45;
+scene.add(new THREE.HemisphereLight(0xe8f3ff, 0x59606a, 1.7));
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.8); sun.position.set(8, 14, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 }); sun.shadow.bias = -0.0004; scene.add(sun, sun.target);
+const fill = new THREE.PointLight(0x9fb4ff, 18, 22); fill.position.set(-4, 3.2, -2); scene.add(fill);
+
+const world = new THREE.Group(); scene.add(world);       // map lives here (scaled / rotated)
+const props = new THREE.Group(); scene.add(props);       // desk, door, dojo markers
+let mapRoot = null, mapMeshes = [], ceilMeshes = [], floorY = 0, mapBox = new THREE.Box3(new THREE.Vector3(-6, 0, -6), new THREE.Vector3(6, 3, 6));
+const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ visible: false })); groundPlane.rotation.x = -Math.PI / 2; scene.add(groundPlane);
+
+function fallbackRoom() {
+  const g = new THREE.Group();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), new THREE.MeshStandardMaterial({ color: 0x5a4636, roughness: .8 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; g.add(floor);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x8e8a86, roughness: .95 });
+  const brick = new THREE.MeshStandardMaterial({ color: 0x7a4535, roughness: .9 });
+  const w1 = new THREE.Mesh(new THREE.BoxGeometry(16, 4.2, .25), brick); w1.position.set(0, 2.1, -6); w1.receiveShadow = true; g.add(w1);
+  const w2 = new THREE.Mesh(new THREE.BoxGeometry(.25, 4.2, 12), wallMat); w2.position.set(-8, 2.1, 0); w2.receiveShadow = true; g.add(w2);
+  for (let i = 0; i < 4; i++) { const win = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.6), new THREE.MeshBasicMaterial({ color: 0xbfd8ff })); win.position.set(-5 + i * 3.4, 2.3, -5.86); g.add(win); }
+  const rug = new THREE.Mesh(new THREE.CircleGeometry(1.8, 48), new THREE.MeshStandardMaterial({ color: 0x8a2c35, roughness: 1 })); rug.rotation.x = -Math.PI / 2; rug.position.set(0, .01, 1.2); rug.receiveShadow = true; g.add(rug);
+  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  return g;
+}
+
+function defaultSpots() {
+  const c = mapBox.getCenter(new THREE.Vector3()), s = mapBox.getSize(new THREE.Vector3());
+  const k = (fx, fz) => [c.x + s.x * fx, c.z + s.z * fz];
+  return { dojo: [-4.2, 1.0], desk: [3.8, -2.0], coffee: [3.8, 2.0] };
+}
+
+// desk + dojo ring
+const deskGroup = new THREE.Group(), dojoGroup = new THREE.Group(), coffeeGroup = new THREE.Group(); props.add(deskGroup, dojoGroup, coffeeGroup);
+(function buildProps() {
+  const wood=new THREE.MeshStandardMaterial({color:0x704a32,roughness:.78}),dark=new THREE.MeshStandardMaterial({color:0x252b37,roughness:.55}),metal=new THREE.MeshStandardMaterial({color:0x69717c,metalness:.7,roughness:.3});
+  const holo = new THREE.MeshStandardMaterial({ color: 0x1b2440, roughness: .4, metalness: .3 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.65,.09,.82),wood);top.position.set(0,.76,.45);deskGroup.add(top);
+  for(const x of [-.72,.72])for(const z of [.12,.78]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.07,.74,.07),metal);leg.position.set(x,.37,z);deskGroup.add(leg);}
+  const screen=new THREE.Mesh(new THREE.BoxGeometry(.82,.5,.055),dark);screen.position.set(0,1.13,.78);deskGroup.add(screen);
+  const display=new THREE.Mesh(new THREE.PlaneGeometry(.74,.41),new THREE.MeshBasicMaterial({color:0x5ad8ee,emissive:0x164b60,side:THREE.DoubleSide}));display.position.set(0,1.13,.748);deskGroup.add(display);deskGroup.userData.screen=display;
+  const keyboard=new THREE.Mesh(new THREE.BoxGeometry(.62,.035,.22),dark);keyboard.position.set(0,.83,.28);deskGroup.add(keyboard);
+  const chair=new THREE.Mesh(new THREE.BoxGeometry(.58,.12,.58),dark);chair.position.set(0,.48,-.2);deskGroup.add(chair);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(.58,.72,.1),dark);back.position.set(0,.84,-.48);deskGroup.add(back);
+  const ring=new THREE.Mesh(new THREE.RingGeometry(1.12,1.2,64),new THREE.MeshStandardMaterial({color:0xe5a95c,emissive:0x4b2108,roughness:.6,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.025;dojoGroup.add(ring);
+  const mat=new THREE.MeshStandardMaterial({color:0x87664a,roughness:.9});
+  const matMesh=new THREE.Mesh(new THREE.CircleGeometry(.94,48),mat);matMesh.rotation.x=-Math.PI/2;matMesh.position.y=.018;dojoGroup.add(matMesh);
+  const postMat=new THREE.MeshStandardMaterial({color:0x4b3026});
+  for(let i=0;i<4;i++){const p=new THREE.Mesh(new THREE.CylinderGeometry(.045,.055,.85,10),postMat);const a=i*Math.PI/2;p.position.set(Math.cos(a)*1.45,.42,Math.sin(a)*1.45);dojoGroup.add(p);}
+  const ct=new THREE.Mesh(new THREE.CylinderGeometry(.48,.52,.12,32),wood);ct.position.y=.55;coffeeGroup.add(ct);
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,.52,16),dark);base.position.y=.27;coffeeGroup.add(base);
+  const cup=new THREE.Mesh(new THREE.CylinderGeometry(.105,.085,.19,24),new THREE.MeshStandardMaterial({color:0xf0e4cf,roughness:.3}));cup.position.set(.08,.71,.02);coffeeGroup.add(cup);
+  const coffee=new THREE.Mesh(new THREE.CircleGeometry(.085,24),new THREE.MeshStandardMaterial({color:0x59321e,roughness:.2}));coffee.rotation.x=-Math.PI/2;coffee.position.set(.08,.81,.02);coffeeGroup.add(coffee);
+  const handle=new THREE.Mesh(new THREE.TorusGeometry(.055,.014,8,18,Math.PI*1.65),cup.material);handle.position.set(.18,.72,.02);handle.rotation.z=Math.PI/2;coffeeGroup.add(handle);
+})();
+function placeProps() {
+  if (!S.spots) { S.spots = defaultSpots(); save(); }
+  const y = floorY;
+  deskGroup.position.set(S.spots.desk[0], y, S.spots.desk[1]);
+  dojoGroup.position.set(S.spots.dojo[0], y, S.spots.dojo[1]);
+  coffeeGroup.position.set(S.spots.coffee?.[0] ?? 3.8, y, S.spots.coffee?.[1] ?? 2.0);
+  // desk faces the room centre
+  const c = mapBox.getCenter(new THREE.Vector3());
+  for (const g of [deskGroup, coffeeGroup]) g.rotation.y = Math.atan2(c.x - g.position.x, c.z - g.position.z);
+  sun.target.position.set(c.x, y, c.z); sun.position.set(c.x + 8, y + 14, c.z + 6);
+}
+function spotVec(name) { return new THREE.Vector3(S.spots[name][0], floorY, S.spots[name][1]); }
+
+// ---------- loading ----------
+let manifest = null;
+const fbx = () => {
+  const mgr = new THREE.LoadingManager();
+  // textures referenced by the map FBX: look them up by file name next to it in R2
+  mgr.setURLModifier(u => {
+    if (/^(blob:|data:)/.test(u) || u.includes("/3d/assets/")) return u;
+    const name = decodeURIComponent(u.split(/[\\/]/).pop().split("?")[0]);
+    return /\.(png|jpe?g|tga|webp|bmp)$/i.test(name) ? assetUrl("map/japanese-winter/textures/" + name) : u;
+  });
+  return new FBXLoader(mgr);
+};
+async function fetchBuf(path, label, i, n) {
+  const r = await fetch(assetUrl(path));
+  if (!r.ok) throw Error(path + " (HTTP " + r.status + ")");
+  const total = Number(r.headers.get("content-length")) || 0;
+  if (!r.body || !total) return await r.arrayBuffer();
+  const reader = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; loader(label + " · " + (got / 1048576).toFixed(1) + " / " + (total / 1048576).toFixed(1) + " MB", (i + got / total) / n); }
+  const out = new Uint8Array(got); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out.buffer;
+}
+const has = p => !!manifest?.assets.find(a => a.path === p && a.present) || !!manifest?.extra?.find(a => a.path === p);
+
+async function unpackWinterZipIfNeeded() {
+  const zip = manifest?.extra?.find(a => a.path.toLowerCase().endsWith("japanese-winter.zip"));
+  if (!zip) return false;
+  loader("Checking Japanese Winter archive…", 0);
+  const response = await fetch(assetUrl(zip.path));
+  if (!response.ok) throw Error("Could not read the uploaded Japanese Winter ZIP (HTTP " + response.status + ").");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd=-1;
+  for(let p=bytes.length-22;p>=Math.max(0,bytes.length-65558);p--){if(view.getUint32(p,true)===0x06054b50){eocd=p;break;}}
+  if(eocd<0)throw Error("The uploaded file is not a valid ZIP archive.");
+  const count=view.getUint16(eocd+10,true);let cursor=view.getUint32(eocd+16,true);
+  const decoder=new TextDecoder("utf-8"), extracted=[], seen=new Set();
+  for(let i=0;i<count;i++){
+    if(view.getUint32(cursor,true)!==0x02014b50)throw Error("The ZIP directory is damaged.");
+    const method=view.getUint16(cursor+10,true),compressedSize=view.getUint32(cursor+20,true),nameLen=view.getUint16(cursor+28,true),extraLen=view.getUint16(cursor+30,true),commentLen=view.getUint16(cursor+32,true),localOffset=view.getUint32(cursor+42,true);
+    const name=decoder.decode(bytes.slice(cursor+46,cursor+46+nameLen)).replaceAll(String.fromCharCode(92),"/");cursor+=46+nameLen+extraLen+commentLen;
+    if(!name||name.endsWith("/"))continue;
+    const lower=name.toLowerCase(),isModel=lower.endsWith(".fbx"),isTexture=[".png",".jpg",".jpeg",".tga",".webp",".bmp"].some(ext=>lower.endsWith(ext));
+    if(!isModel&&!isTexture)continue;
+    const fileName=name.split("/").pop(),path=isModel?"map/japanese-winter/models/"+fileName:"map/japanese-winter/textures/"+fileName;
+    if(seen.has(path))continue;seen.add(path);
+    if(view.getUint32(localOffset,true)!==0x04034b50)throw Error("A ZIP entry header is damaged: "+name);
+    const localNameLen=view.getUint16(localOffset+26,true),localExtraLen=view.getUint16(localOffset+28,true),start=localOffset+30+localNameLen+localExtraLen,compressed=bytes.slice(start,start+compressedSize);
+    let data;if(method===0)data=compressed;else if(method===8&&typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));data=new Uint8Array(await new Response(stream).arrayBuffer());}else throw Error("Unsupported ZIP compression method "+method+" for "+name);
+    if(!has(path))extracted.push({path,data,fileName});
+  }
+  if(!extracted.some(x=>x.path.toLowerCase().endsWith(".fbx"))&&!((manifest.extra||[]).some(x=>x.path.startsWith("map/japanese-winter/models/")&&x.path.toLowerCase().endsWith(".fbx"))))
+    throw Error("No FBX environment models were found in the archive.");
+  for(let i=0;i<extracted.length;i++){
+    const item=extracted[i];loader("Importing "+item.fileName+" ("+(i+1)+"/"+extracted.length+")",i/Math.max(1,extracted.length));
+    await api("/api/3d/assets/"+enc(item.path),{method:"PUT",body:new Blob([item.data],{type:item.fileName.toLowerCase().endsWith(".fbx")?"application/octet-stream":"image/"+(item.fileName.split(".").pop().toLowerCase()==="jpg"?"jpeg":item.fileName.split(".").pop().toLowerCase())})});
+  }
+  manifest=await api("/api/3d/assets");loader(null);
+  toast("Japanese Winter archive checked: "+extracted.length+" new asset(s). All FBX scene files will load as one world.",6000);
+  return extracted.length>0;
+}
+async function loadMap() {
+  // LUCI practice/work room: intentionally do not fetch or render the Japanese Winter map.
+  if(mapRoot) world.remove(mapRoot);
+  mapMeshes=[];ceilMeshes=[];
+  mapRoot=fallbackRoom();
+  mapRoot.name="LUCI Practice & Work Room";
+  mapRoot.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;mapMeshes.push(o);}});
+  world.add(mapRoot);
+  world.scale.setScalar(1);world.position.set(0,0,0);world.rotation.set(0,0,0);
+  mapRoot.position.set(0,0,0);mapRoot.scale.setScalar(1);mapRoot.updateMatrixWorld(true);
+  mapBox.set(new THREE.Vector3(-8,0,-6),new THREE.Vector3(8,4.2,6));
+  floorY=0;
+  collectParts();measureParts();applyParts();
+  S.spots=null; // use the new room's default desk, training, and coffee stations
+  placeProps();
+}
+
+// ---------- one complete world: no selectable parts or room splitting ----------
+let mapParts = [];
+function boxOf(o) { return new THREE.Box3().setFromObject(o); }
+function collectParts() { mapParts = [{ path: "world", name: "Japanese Winter", node: mapRoot, meshes: mapMeshes }]; }
+function measureParts() { for (const p of mapParts) { p.box = boxOf(p.node); p.size = p.box.getSize(new THREE.Vector3()); } }
+function roomBox() { return boxOf(mapRoot); }
+function applyParts() { if (mapRoot) mapRoot.visible = true; }
+function renderParts() { /* one map, one load */ }
+function mapReport() {
+  const b = boxOf(mapRoot), s = b.getSize(new THREE.Vector3());
+  return { v: 2, at: new Date().toISOString(), world: "Japanese Winter", meshes: mapMeshes.length, size: [s.x,s.y,s.z] };
+}
+async function uploadMapReport() {
+  if (!adminKey || !mapRoot || uploadMapReport.done) return;
+  uploadMapReport.done = true;
+  try { await api("/api/3d/assets/extra/map-report.json", { method: "PUT", body: new Blob([JSON.stringify(mapReport())], { type: "application/json" }), headers: { "content-type": "application/json" } }); } catch {}
+}
+
+// ---------- paint-based walkable / blocked collision ----------
+const terrainRay = new THREE.Raycaster();
+const terrainDown = new THREE.Vector3(0, -1, 0);
+const terrainNormalMatrix = new THREE.Matrix3();
+const TERRAIN = { radius: .28, height: 1.65, stepUp: .38, maxSlope: .72, skin: .045 };
+const COLLISION_PATH = "map/japanese-winter/collision.json";
+let collisionData = { version: 2, walkable: [], blocked: [], erase: [] };
+let collisionMode = "", collisionOverlay = [], paintPointerDown = false, lastPaintPoint = null;
+function pointInPoly(x,z,poly) {
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a[1]>z)!==(b[1]>z))&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;}
+  return inside;
+}
+function inDabs(x,z,list) { return list.some(d=>(x-d[0])*(x-d[0])+(z-d[1])*(z-d[1])<=d[2]*d[2]); }
+function collisionAllows(x,z) {
+  const samples=[[0,0],[TERRAIN.radius,0],[-TERRAIN.radius,0],[0,TERRAIN.radius],[0,-TERRAIN.radius]];
+  return samples.every(([dx,dz])=>{
+    const px=x+dx,pz=z+dz;
+    const walk=collisionData.walkable.some(p=>Array.isArray(p[0])?pointInPoly(px,pz,p):inDabs(px,pz,[p]));
+    const blocked=collisionData.blocked.some(p=>Array.isArray(p[0])?pointInPoly(px,pz,p):inDabs(px,pz,[p]));
+    const erased=inDabs(px,pz,collisionData.erase||[]);
+    if(collisionData.walkable.length&&!walk&&!erased)return false;
+    if(blocked&&!erased)return false;
+    return true;
+  });
+}
+function clearCollisionOverlay(){for(const o of collisionOverlay){scene.remove(o);o.geometry?.dispose();o.material?.dispose();}collisionOverlay=[];}
+function drawPaintDabs(list,color){
+  for(const d of list){if(!d||d.length<3)continue;const y=terrainGround(d[0],d[1],mapBox.max.y);if(y==null)continue;
+    const mesh=new THREE.Mesh(new THREE.CircleGeometry(d[2],20),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.34,depthWrite:false,side:THREE.DoubleSide}));
+    mesh.rotation.x=-Math.PI/2;mesh.position.set(d[0],y+.045,d[1]);mesh.renderOrder=5;scene.add(mesh);collisionOverlay.push(mesh);
+  }
+}
+function refreshCollisionOverlay(){clearCollisionOverlay();drawPaintDabs(collisionData.walkable,0x58e6a5);drawPaintDabs(collisionData.blocked,0xff647c);drawPaintDabs(collisionData.erase||[],0xffffff);}
+async function loadCollision(){
+  collisionData={version:2,walkable:[],blocked:[],erase:[]};
+  try{const raw=await fetchBuf(COLLISION_PATH,"Loading collision paint",0,1);const p=JSON.parse(new TextDecoder().decode(raw));if(p&&[1,2].includes(p.version)){collisionData={version:2,walkable:Array.isArray(p.walkable)?p.walkable:[],blocked:Array.isArray(p.blocked)?p.blocked:[],erase:Array.isArray(p.erase)?p.erase:[]};}}
+  catch(e){}
+  refreshCollisionOverlay();updateCollisionStatus();
+}
+function updateCollisionStatus(){
+  const el=$("collisionStatus");if(!el)return;
+  const count=(collisionData.walkable||[]).length+(collisionData.blocked||[]).length;
+  el.textContent=collisionMode?"PAINTING "+collisionMode.toUpperCase()+" · "+count+" brush marks":count+" saved brush marks · "+(count?"paint data loaded":"no paint saved");
+}
+function startCollisionEditor(mode){
+  collisionMode=mode;paintPointerDown=false;lastPaintPoint=null;controls.enabled=false;document.body.classList.add("editor-active");
+  $("placing").textContent="Hold and drag over the ground to paint · ESC to exit";$("placing").classList.add("show");updateCollisionStatus();refreshCollisionOverlay();
+}
+function paintAt(clientX,clientY){
+  const r=canvas.getBoundingClientRect();ndc.set(((clientX-r.left)/r.width)*2-1,-((clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(mapMeshes,false);let hit=null;
+  for(const h of hits){if(!h.face)continue;const n=h.face.normal.clone().applyMatrix3(terrainNormalMatrix.getNormalMatrix(h.object.matrixWorld)).normalize();if(Math.abs(n.y)>=TERRAIN.maxSlope){hit=h;break;}}
+  if(!hit)return;
+  const ground=terrainGround(hit.point.x,hit.point.z,hit.point.y+.2);if(ground==null)return;
+  const radius=Number($("brushSize").value)||.65;
+  const p=[Number(hit.point.x.toFixed(3)),Number(hit.point.z.toFixed(3)),radius];
+  if(lastPaintPoint&&Math.hypot(p[0]-lastPaintPoint[0],p[1]-lastPaintPoint[1])<radius*.38)return;
+  lastPaintPoint=p;
+  const target=collisionMode==="walkable"?collisionData.walkable:collisionMode==="blocked"?collisionData.blocked:collisionData.erase;
+  target.push(p);refreshCollisionOverlay();updateCollisionStatus();
+}
+function exitCollisionEditor(){collisionMode="";paintPointerDown=false;lastPaintPoint=null;controls.enabled=true;document.body.classList.remove("editor-active");$("placing").classList.remove("show");refreshCollisionOverlay();updateCollisionStatus();}
+async function saveCollision(){
+  try{const payload={version:2,walkable:collisionData.walkable,blocked:collisionData.blocked,erase:collisionData.erase,updatedAt:new Date().toISOString()};
+    await api("/api/3d/assets/"+enc(COLLISION_PATH),{method:"PUT",body:new Blob([JSON.stringify(payload)],{type:"application/json"})});
+    manifest=await api("/api/3d/assets");renderAssets();toast("Painted walkable and blocked areas saved.");
+  }catch(e){toast("Could not save collision paint: "+e.message,7000);}
+}
+
+function terrainGround(x, z, referenceY) {
+  if (!mapMeshes.length) return floorY;
+  terrainRay.set(new THREE.Vector3(x, mapBox.max.y + 2, z), terrainDown);
+  terrainRay.far = Math.max(20, mapBox.getSize(new THREE.Vector3()).y + 8);
+  const hits = terrainRay.intersectObjects(mapMeshes, false);
+  let best = null;
+  for (const hit of hits) {
+    if (!hit.face) continue;
+    const n = hit.face.normal.clone().applyMatrix3(terrainNormalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize();
+    if (Math.abs(n.y) < TERRAIN.maxSlope || hit.point.y > referenceY + TERRAIN.stepUp) continue;
+    if (best == null || hit.point.y > best) best = hit.point.y;
+  }
+  return best;
+}
+function findWalkableSpawn() {
+  const center = mapBox.getCenter(new THREE.Vector3());
+  const size = mapBox.getSize(new THREE.Vector3());
+  const maxRadius = Math.max(size.x, size.z) * .48;
+  for (let r = 0; r <= 18; r++) {
+    const radius = maxRadius * r / 18;
+    const count = Math.max(16, Math.ceil(2 * Math.PI * radius / .55));
+    for (let i = 0; i < count; i++) {
+      const a = i / count * Math.PI * 2;
+      const x = center.x + Math.cos(a) * radius, z = center.z + Math.sin(a) * radius;
+      if (typeof collisionAllows === "function" && !collisionAllows(x,z)) continue;
+      const y = terrainGround(x, z, mapBox.max.y);
+      if (y == null) continue;
+      const p = new THREE.Vector3(x, y, z);
+      if (![new THREE.Vector3(1,0,0),new THREE.Vector3(-1,0,0),new THREE.Vector3(0,0,1),new THREE.Vector3(0,0,-1)].some(d => terrainWallBlocked(p,d,.5))) return p;
+    }
+  }
+  return new THREE.Vector3(center.x, floorY, center.z);
+}
+function terrainWallBlocked(from, direction, distance) {
+  if (!mapMeshes.length || distance <= 0) return false;
+  const heights = [.22, .72, 1.25];
+  for (const h of heights) {
+    const origin = from.clone(); origin.y += h;
+    terrainRay.set(origin, direction);
+    terrainRay.near = 0;
+    terrainRay.far = distance + TERRAIN.radius + TERRAIN.skin;
+    const hits = terrainRay.intersectObjects(mapMeshes, false);
+    for (const hit of hits) {
+      if (!hit.face || hit.distance > terrainRay.far) continue;
+      const n = hit.face.normal.clone().applyMatrix3(terrainNormalMatrix.getNormalMatrix(hit.object.matrixWorld)).normalize();
+      if (Math.abs(n.y) < .65 && hit.distance < distance + TERRAIN.radius) return true;
+    }
+  }
+  return false;
+}
+function terrainMove(position, direction, distance) {
+  const horizontal = direction.clone(); horizontal.y = 0;
+  if (horizontal.lengthSq() < 1e-8 || distance <= 0) return false;
+  horizontal.normalize();
+  const step = Math.min(distance, .22);
+  const candidate = position.clone().addScaledVector(horizontal, step);
+  if (!collisionAllows(candidate.x,candidate.z)) return false;
+  const ground = terrainGround(candidate.x, candidate.z, position.y);
+  if (ground == null || ground < mapBox.min.y - .1) return false;
+  if (ground - position.y > TERRAIN.stepUp) return false;
+  if (terrainWallBlocked(position, horizontal, step)) return false;
+  position.x = candidate.x; position.z = candidate.z; position.y = ground;
+  return true;
+}
+function applyMapTransform(first) {
+  world.scale.setScalar(S.mapScale); world.rotation.y = THREE.MathUtils.degToRad(S.mapRot); world.position.y = S.floorOff;
+  world.updateMatrixWorld(true);
+  measureParts();
+  mapBox.copy(roomBox());
+  floorY = mapBox.min.y;
+  // ceiling: meshes inside the room that sit wholly above head height (relative to the room's floor)
+  const lim = floorY + 2.5 * Math.max(.6, S.mapScale);
+  const roomMeshes = mapMeshes;
+  for (const m of ceilMeshes) m.visible = true;
+  ceilMeshes = roomMeshes.filter(m => boxOf(m).min.y > lim);
+  for (const m of ceilMeshes) m.visible = !S.hideCeil;
+  // spots saved for an older layout: move them into the room if they're outside it
+  const inRoom = v => v && mapBox.clone().expandByScalar(.5).containsPoint(new THREE.Vector3(v[0], mapBox.min.y + .1, v[1]));
+  if (first && (!S.spots || !inRoom(S.spots.dojo) || !inRoom(S.spots.desk))) { S.spots = defaultSpots(); save(); }
+  placeProps();
+  if (luci) {
+    luci.root.position.copy(findWalkableSpawn());
+  }
+}
+
+// ---------- Luci ----------
+let luci = null;            // { root, mixer, actions:{name:action}, roles:{role:[name]}, current }
+const ROLE_ORDER = ["walk", "talk", "think", "type", "martial", "run", "drink", "sit", "celebrate", "angry"];
+const rolesFromManifest = () => { const r = {}; for (const a of manifest.assets) if (a.path.startsWith("anim/")) (r[a.role] ||= []).push(a.path.slice(5).replace(/\.fbx$/i, "")); return r; };
+
+function cleanClip(clip, name) {
+  clip.name = name;
+  for (const t of clip.tracks) {
+    // keep moves in place: drop the hips' travel on the floor plane (we move Luci ourselves)
+    if (/Hips\.position$/.test(t.name)) { const v = t.values, x0 = v[0], z0 = v[2]; for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; } }
+  }
+  return clip;
+}
+
+function mannequin() {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0xe8d9ff, roughness: .4 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(.22, .8, 6, 16), m); body.position.y = .85; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.17, 24, 16), m); head.position.y = 1.55; g.add(head);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(.18, 24, 16, 0, Math.PI * 2, 0, Math.PI / 1.7), new THREE.MeshStandardMaterial({ color: 0x2b2238 })); hair.position.y = 1.58; g.add(hair);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData.fake = true; return g;
+}
+
+async function loadLuci() {
+  if (luci) { scene.remove(luci.root); luci = null; }
+  const roles = rolesFromManifest();
+  let root, baseClip = null;
+  if (has(manifest.base)) {
+    try { root = fbx().parse(await fetchBuf(manifest.base, "Luci", 0, 1), ""); baseClip = root.animations?.[0]; }
+    catch (e) { console.warn(e); toast("Luci's model failed to load: " + e.message); }
+  }
+  const fake = !root; if (fake) root = mannequin();
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; for (const m of [].concat(o.material || [])) if (m.map) m.map.colorSpace = THREE.SRGBColorSpace; } });
+  // normalise height to ~1.68 m
+  root.updateMatrixWorld(true);
+  const h = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3()).y || 1;
+  const holder = new THREE.Group(); holder.add(root); root.scale.multiplyScalar(1.68 / h); holder.userData.base = 1;
+  holder.scale.setScalar(S.charScale);
+  scene.add(holder);
+  luci = { root: holder, model: root, fake, mixer: new THREE.AnimationMixer(root), actions: {}, roles: {}, current: null, clipsLoaded: false };
+  holder.position.copy(spotVec("dojo"));
+  if (baseClip) addClip(cleanClip(baseClip, "Standing Idle"), "idle");
+  play("Standing Idle");
+  if (!fake) loadClips(roles).catch(e => { console.warn(e); toast("Some animations failed: " + e.message); });
+  else { luci.clipsLoaded = true; loader(null); }
+  fillClipTest();
+}
+function addClip(clip, role) {
+  if (!luci) return;
+  const a = luci.mixer.clipAction(clip); luci.actions[clip.name] = a;
+  (luci.roles[role] ||= []).includes(clip.name) || luci.roles[role].push(clip.name);
+  fillClipTest();
+}
+
+const packUsable = () => has(manifest.clipPack);
+async function loadClips(roles) {
+  const want = ROLE_ORDER.flatMap(r => (roles[r] || []).map(n => ({ role: r, name: n }))).filter(x => has("anim/" + x.name + ".fbx"));
+  if (packUsable()) {
+    try {
+      loader("Animations (fast pack)…", .1);
+      const r = await fetch(assetUrl(manifest.clipPack)); const pack = await r.json();
+      for (const c of pack.clips || []) {
+        const tracks = c.tracks.map(t => new (t.type === "quaternion" ? THREE.QuaternionKeyframeTrack : t.type === "vector" ? THREE.VectorKeyframeTrack : THREE.NumberKeyframeTrack)(t.name, t.times, t.values));
+        addClip(new THREE.AnimationClip(c.name, c.duration, tracks), c.role);
+      }
+      luci.clipsLoaded = true; loader(null); setBrainIdle(); return;
+    } catch (e) { console.warn("clip pack failed, using FBX files", e); }
+  }
+  let i = 0;
+  for (const w of want) {
+    try {
+      const obj = fbx().parse(await fetchBuf("anim/" + w.name + ".fbx", "Animation " + (i + 1) + "/" + want.length + " · " + w.name, i, want.length), "");
+      const c = obj.animations?.[0]; if (c) addClip(cleanClip(c, w.name), w.role);
+      obj.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m?.dispose?.(); } });
+    } catch (e) { console.warn(w.name, e); }
+    i++;
+    if (w.role === "walk" && brain.activity === "idle") setBrainIdle();
+  }
+  luci.clipsLoaded = true; loader(null); setBrainIdle();
+  if (adminKey && !packUsable() && want.length) buildPack().catch(e => console.warn(e));
+}
+
+async function buildPack() {
+  if (!luci || luci.fake) return toast("Load Luci's model first.");
+  if (!adminKey) return signedOut();
+  const r4 = v => Math.round(v * 1e5) / 1e5, clips = [];
+  for (const [role, names] of Object.entries(luci.roles)) for (const n of names) {
+    const c = luci.actions[n].getClip();
+    clips.push({ name: n, role, duration: c.duration, tracks: c.tracks.map(t => ({ name: t.name, type: t.ValueTypeName, times: Array.from(t.times, r4), values: Array.from(t.values, r4) })) });
+  }
+  const body = new Blob([JSON.stringify({ v: 1, clips })], { type: "application/json" });
+  loader("Saving fast clip pack (" + (body.size / 1048576).toFixed(1) + " MB)…", .5);
+  await api("/api/3d/assets/clips.json", { method: "PUT", body, headers: { "content-type": "application/json" } });
+  loader(null); toast("Fast clip pack saved. Next visits load Luci's moves in seconds.");
+  manifest = await api("/api/3d/assets"); renderAssets();
+}
+
+// ---------- animation control ----------
+function play(name, { once = false, fade = .3, speed = 1 } = {}) {
+  if (!luci) return Promise.resolve();
+  const a = luci.actions[name];
+  if (!a) return Promise.resolve();
+  const prev = luci.current;
+  a.reset(); a.enabled = true; a.setEffectiveTimeScale(speed); a.setEffectiveWeight(1);
+  a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); a.clampWhenFinished = once;
+  if (prev && prev !== a) a.crossFadeFrom(prev, fade, false); else a.fadeIn(fade);
+  a.play(); luci.current = a; luci.currentName = name;
+  if (!once) return Promise.resolve();
+  return new Promise(res => { const f = e => { if (e.action === a) { luci.mixer.removeEventListener("finished", f); res(); } }; luci.mixer.addEventListener("finished", f); setTimeout(res, (a.getClip().duration / speed) * 1000 + 400); });
+}
+const pick = role => { const l = luci?.roles[role] || []; return l[Math.floor(Math.random() * l.length)]; };
+const playRole = (role, o) => { const n = pick(role); return n ? play(n, o) : Promise.resolve(false); };
+const hasRole = r => !!(luci?.roles[r] || []).length;
+
+// movement
+let moveTo = null;          // { target:Vector3, speed, resolve }
+function walkTo(v, run) {
+  if (!luci) return Promise.resolve();
+  const d = luci.root.position.distanceTo(v);
+  if (d < .15) return Promise.resolve();
+  const fast = run || d > 7;
+  if (hasRole(fast && hasRole("run") ? "run" : "walk")) playRole(fast && hasRole("run") ? "run" : "walk");
+  return new Promise(resolve => { moveTo = { target: v.clone(), speed: (fast && hasRole("run") ? 3.4 : 1.35) * S.charScale, resolve }; });
+}
+function faceTowards(v, dt, k = 8) {
+  const p = luci.root.position, want = Math.atan2(v.x - p.x, v.z - p.z);
+  let d = want - luci.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+  luci.root.rotation.y += d * Math.min(1, dt * k);
+}
+let faceGoal = null;
+
+// ---------- brain ----------
+const brain = { activity: "loading", gen: 0 };
+const STATE = { manual: ["YOU'RE IN CONTROL", "work"], loading: ["LOADING", ""], idle: ["IDLE · TRAINING", ""], thinking: ["THINKING", "work"], working: ["WORKING", "work"], delegating: ["HANDING TO OFFIC8", "office"], waiting: ["OFFIC8 IS WORKING", "office"], delivering: ["DELIVERED", "done"], talking: ["TALKING", ""], error: ["NEEDS ATTENTION", "err"] };
+function setState(a) { brain.activity = a; const [t, c] = STATE[a] || [a.toUpperCase(), ""]; $("state").className = "state " + c; $("state").innerHTML = "<i></i>" + esc(t); }
+function newGen(a) { brain.gen++; setState(a); moveTo?.resolve?.(); moveTo = null; return brain.gen; }
+
+async function idleLoop(g) {
+  if (!luci) return;
+  await walkTo(spotVec("dojo"));
+  if (g !== brain.gen) return;
+  faceGoal = camera.position.clone();
+  let last = "";
+  while (g === brain.gen) {
+    playRole("idle");
+    await sleep(rand(4500, 8500)); if (g !== brain.gen) return;
+    if (S.martial && hasRole("martial")) {
+      let n = pick("martial"); if (n === last && (luci.roles.martial || []).length > 1) n = pick("martial"); last = n;
+      faceGoal = camera.position.clone();
+      await play(n, { once: true, fade: .25 }); if (g !== brain.gen) return;
+    } else if (hasRole("think") && Math.random() < .3) { await playRole("think", { once: true }); }
+  }
+}
+function setBrainIdle() { if (["idle", "loading"].includes(brain.activity)) { const g = newGen("idle"); idleLoop(g); } }
+
+async function doThinking() {
+  const g = newGen("thinking");
+  faceGoal = camera.position.clone();
+  if (hasRole("think")) await playRole("think", { once: true }); if (g !== brain.gen) return;
+  setState("working");
+  await walkTo(spotVec("desk")); if (g !== brain.gen) return;
+  faceGoal = deskGroup.localToWorld(new THREE.Vector3(0, 0, 2));
+  hasRole("type") ? playRole("type") : playRole("idle");
+}
+async function doDelegate(line) {
+  // Luci calls the office from her desk: talks for a moment, then waits with a coffee.
+  const g = newGen("delegating");
+  await walkTo(spotVec("desk")); if (g !== brain.gen) return;
+  faceGoal = camera.position.clone();
+  say(line || "Team, I need this done.", { bubbleOnly: true });
+  hasRole("talk") ? playRole("talk") : playRole("idle");
+  await sleep(3200); if (g !== brain.gen) return;
+  setState("waiting");
+  faceGoal = deskGroup.localToWorld(new THREE.Vector3(0, 0, 2));
+  playRole(hasRole("drink") ? "drink" : hasRole("sit") ? "sit" : "idle");
+}
+async function doDeliver(text) {
+  const g = newGen("delivering");
+  await walkTo(spotVec("dojo")); if (g !== brain.gen) return;
+  faceGoal = camera.position.clone();
+  if (hasRole("celebrate") && Math.random() < .5) { playRole("celebrate"); await sleep(3500); }
+  else if ((luci.roles.martial || []).includes("Backflip")) await play("Backflip", { once: true });
+  if (g !== brain.gen) return;
+  setState("talking");
+  hasRole("talk") ? playRole("talk") : playRole("idle");
+  await say(text);
+  if (g !== brain.gen) return;
+  brain.activity = "idle"; setBrainIdle();
+}
+async function doReply(text) {
+  const g = newGen("talking");
+  faceGoal = camera.position.clone();
+  hasRole("talk") ? playRole("talk") : playRole("idle");
+  await say(text);
+  if (g === brain.gen) { brain.activity = "idle"; setBrainIdle(); }
+}
+async function doError(text) {
+  const g = newGen("error");
+  faceGoal = camera.position.clone();
+  if (hasRole("angry")) await playRole("angry", { once: true });
+  say(text, { bubbleOnly: true });
+  await sleep(2500);
+  if (g === brain.gen) { brain.activity = "idle"; setBrainIdle(); }
+}
+
+// speech + bubble
+let bubbleUntil = 0;
+function bubble(text, ms = 6000) { const b = $("bubble"); b.textContent = String(text).slice(0, 220) + (String(text).length > 220 ? "…" : ""); b.classList.add("show"); bubbleUntil = performance.now() + ms; }
+async function say(text, { bubbleOnly = false } = {}) {
+  text = String(text || "").trim(); if (!text) return;
+  bubble(text, Math.min(14000, 2500 + text.length * 45));
+  if (bubbleOnly || !S.voice) { await sleep(Math.min(9000, 1500 + text.length * 40)); return; }
+  try {
+    const r = await fetch("/api/tts", { method: "POST", headers: { "content-type": "application/json", ...(adminKey ? { authorization: "Bearer " + adminKey } : {}) }, body: JSON.stringify({ text: text.slice(0, 900), voice: localStorage.getItem("luci-voice") || "autumn" }) });
+    if (!r.ok) throw 0;
+    const url = URL.createObjectURL(await r.blob()), audio = new Audio(url);
+    await new Promise(res => { audio.onended = audio.onerror = res; audio.play().catch(res); });
+    URL.revokeObjectURL(url);
+  } catch {
+    if ("speechSynthesis" in window) await new Promise(res => { const u = new SpeechSynthesisUtterance(text.slice(0, 600)); u.onend = u.onerror = res; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(res, 20000); });
+    else await sleep(2000);
+  }
+}
+
+// ---------- tasks & outputs ----------
+let tasks = [], history = [], pendingChat = null, seenOut = new Set(), unseen = 0, filter = "all";
+try { seenOut = new Set(JSON.parse(localStorage.getItem("luci3d-seen") || "[]")); } catch {}
+// files Luci sent in chat count as outputs too (same viewers)
+function fileType(f) { const n = String(f.name || f.url || "").toLowerCase(), m = String(f.type || ""); return /^image\//.test(m) || /\.(png|jpe?g|webp|gif)(\?|$)/.test(n) ? "image" : /^video\//.test(m) || /\.(mp4|webm|mov)(\?|$)/.test(n) ? "video" : /^audio\//.test(m) || /\.(mp3|wav|ogg|m4a)(\?|$)/.test(n) ? "audio" : /pdf/.test(m) || /\.pdf(\?|$)/.test(n) ? "pdf" : /\.(txt|md|csv|json)(\?|$)/.test(n) ? "text" : "file"; }
+function chatOutputs() {
+  const seenUrls = new Set(tasks.flatMap(t => (t.outputs || []).map(o => o.url)).filter(Boolean)), out = [];
+  for (const m of history) if (m.sender !== "you") for (const f of m.files || []) if (f.url && !seenUrls.has(f.url)) { seenUrls.add(f.url); out.push({ id: "c:" + f.url, type: fileType(f), title: f.name || "file", url: f.url, mime: f.type || "", source: "luci", at: m.at, task: { text: String(m.text || "").slice(0, 80) } }); }
+  return out;
+}
+const allOutputs = () => tasks.flatMap(t => (t.outputs || []).map(o => ({ ...o, task: t }))).concat(chatOutputs()).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+
+function renderChat() {
+  const el = $("msgs"), rows = [];
+  for (const m of history.slice(-150)) {
+    const you = m.sender === "you";
+    rows.push('<div class="msg' + (you ? " you" : "") + '"><div class="who">' + (you ? "YOU" : "LUCI") + '</div>' + esc(m.text) + (m.files || []).map(f => you ? '<div class="meta">📎 ' + esc(f.name) + '</div>' : '<div><button class="open" data-out="c:' + esc(f.url) + '">▸ ' + esc(fileType(f).toUpperCase()) + ' · ' + esc(f.name || "file") + '</button></div>').join("") + '<div class="meta">' + (m.at ? new Date(m.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "") + '</div></div>');
+  }
+  if (pendingChat) rows.push('<div class="msg"><div class="who">LUCI</div><i>' + esc(pendingChat) + '…</i></div>');
+  el.innerHTML = rows.join("") || '<div class="note" style="margin:auto;text-align:center">Luci is training in the world.<br>Say hi, give her a task, or attach a spreadsheet.</div>';
+  el.scrollTop = el.scrollHeight;
+  el.querySelectorAll("[data-out]").forEach(b => b.onclick = () => openOutput(b.dataset.out));
+}
+async function loadHistory() { if (!adminKey) return; try { history = await api("/api/history?limit=200"); renderChat(); renderOutputs(); } catch {} }
+function openBtn(t, src) { const o = (t.outputs || []).filter(x => x.source === src && x.type !== "text" || (x.source === src && (t.outputs || []).length === 1)); return o.length ? o.map(x => '<button class="open" data-out="' + x.id + '">▸ ' + esc(x.type.toUpperCase()) + ' · ' + esc(x.title) + '</button>').join(" ") : ""; }
+
+const ICON = { post: "✎", video: "▶", image: "▣", audio: "♪", pdf: "▤", text: "≡", file: "⬚" };
+function renderOutputs() {
+  const list = allOutputs().filter(o => filter === "all" || o.type === filter || (filter === "file" && o.type === "pdf"));
+  $("outEmpty").style.display = list.length ? "none" : "";
+  $("outGrid").innerHTML = list.map(o => {
+    const media = o.type === "post" ? (o.media || [])[0] : o;
+    let th = "";
+    if (media?.type === "image") th = ' style="background-image:url(\'' + esc(media.url) + '\')"';
+    const inner = media?.type === "video" ? '<video src="' + esc(media.url) + '#t=0.5" muted preload="metadata" playsinline></video>' : (media?.type === "image" ? "" : ICON[o.type] || "⬚");
+    return '<button class="card' + (seenOut.has(o.id) ? "" : " new") + '" data-out="' + o.id + '"><div class="thumb"' + th + '><span class="tag ' + esc(o.source) + '">' + (o.source === "office" ? "OFFIC8" : "LUCI") + ' · ' + esc(o.type.toUpperCase()) + '</span>' + inner + '</div><div class="t">' + esc(o.title || o.type) + '</div><div class="s">' + esc((o.task.text || "").slice(0, 60)) + '</div></button>';
+  }).join("");
+  $("outGrid").querySelectorAll("[data-out]").forEach(b => b.onclick = () => openOutput(b.dataset.out));
+  unseen = allOutputs().filter(o => !seenOut.has(o.id)).length;
+  $("outDot").textContent = unseen; $("outDot").classList.toggle("show", unseen > 0);
+}
+function renderTasks() {
+  $("taskList").innerHTML = tasks.map(t => '<div class="task"><div class="row"><span class="st ' + esc(t.status) + '">' + esc(t.status.toUpperCase()) + '</span><span class="grow"></span><span class="note">' + (t.handledBy === "office" ? "OFFIC8" : t.handledBy === "luci" ? "LUCI" : "—") + ' · ' + new Date(t.createdAt).toLocaleString() + '</span></div><div style="margin:5px 0">' + esc(t.text.slice(0, 220)) + '</div><div class="row">' + (t.outputs || []).map(o => '<button class="chip" data-out="' + o.id + '">' + esc(o.type) + '</button>').join("") + (t.status === "office-working" ? '<button class="chip" data-refresh="' + t.id + '">check OFFIC8</button>' : "") + (t.status === "failed" ? '<button class="chip" data-retry="' + t.id + '">retry</button>' : "") + '</div></div>').join("") || '<div class="note">No tasks yet.</div>';
+  $("taskList").querySelectorAll("[data-out]").forEach(b => b.onclick = () => openOutput(b.dataset.out));
+  $("taskList").querySelectorAll("[data-refresh]").forEach(b => b.onclick = () => refreshTask(b.dataset.refresh, true));
+  $("taskList").querySelectorAll("[data-retry]").forEach(b => b.onclick = () => runTask(b.dataset.retry));
+}
+const renderAll = () => { renderChat(); renderOutputs(); renderTasks(); };
+function upsert(t) { const i = tasks.findIndex(x => x.id === t.id); if (i >= 0) tasks[i] = t; else tasks.unshift(t); renderAll(); }
+
+async function loadTasks() {
+  if (!adminKey) { renderAll(); return; }
+  loadHistory();
+  try { tasks = (await api("/api/ceo/tasks")).items || []; renderAll(); } catch (e) { if (e.status === 401 || e.status === 503) toast(e.message); }
+}
+
+// 🎤 speak a message (browser speech recognition)
+let recog = null;
+$("micBtn").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast("Speech input isn't supported in this browser.");
+  if (recog) { recog.stop(); return; }
+  recog = new SR(); recog.lang = "en-PH"; recog.interimResults = true;
+  recog.onresult = e => { let t = ""; for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript; $("prompt").value = t; if (e.results[e.results.length - 1].isFinal) giveTask(); };
+  recog.onend = recog.onerror = () => { recog = null; $("micBtn").classList.remove("pri"); };
+  recog.start(); $("micBtn").classList.add("pri"); bubble("Listening…", 4000);
+};
+
+// files attached to the next task (uploaded to LUCI's storage first)
+let attached = [];
+function renderAttach() { $("attachChips").innerHTML = attached.map((f, i) => '<button class="chip on" data-rm="' + i + '" title="Remove">' + (f.uploading ? "⏳ " : "📎 ") + esc(f.name) + ' ✕</button>').join(""); $("attachChips").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { attached.splice(+b.dataset.rm, 1); renderAttach(); }); }
+$("attachBtn").onclick = () => adminKey ? $("attachInput").click() : signedOut();
+$("attachInput").onchange = async e => {
+  for (const file of [...e.target.files]) {
+    if (file.size > 20 * 1024 * 1024) { toast(file.name + " is over 20 MB."); continue; }
+    const item = { name: file.name, uploading: true }; attached.push(item); renderAttach();
+    try { const fd = new FormData(); fd.append("file", file); const d = await api("/api/upload", { method: "POST", body: fd }); Object.assign(item, d.file, { uploading: false }); }
+    catch (err) { attached = attached.filter(x => x !== item); toast(file.name + ": " + err.message); }
+    renderAttach();
+  }
+  e.target.value = "";
+};
+
+async function sendChat(text, files) {
+  history.push({ sender: "you", text, at: new Date().toISOString(), files }); pendingChat = "thinking"; renderChat();
+  const g = brain.gen; doThinking();
+  try {
+    const d = await api("/api/chat", { method: "POST", body: JSON.stringify({ text, attachments: files }) });
+    pendingChat = null;
+    history.push({ sender: "luci", text: d.reply || "Done.", at: new Date().toISOString(), files: d.files || [] }); renderChat(); renderOutputs();
+    const media = (d.files || []).find(f => f.url);
+    if (media) { switchTab("out"); openOutput("c:" + media.url); }
+    doReply(d.say || d.reply || "");
+    loadHistory();
+  } catch (e) { pendingChat = null; renderChat(); toast(e.message); doError("I couldn't answer that: " + e.message); }
+}
+
+async function giveTask() {
+  const text = $("prompt").value.trim(); if (!text) return;
+  if ($("mode").value === "chat") {
+    if (attached.some(f => f.uploading)) return toast("Wait for the files to finish uploading.");
+    const files = attached.map(f => ({ key: f.key, name: f.name, type: f.type, size: f.size, url: f.url }));
+    $("prompt").value = ""; attached = []; renderAttach();
+    return sendChat(text, files);
+  }
+  if (attached.some(f => f.uploading)) return toast("Wait for the files to finish uploading.");
+  if (!adminKey) { switchTab("set"); $("adminKey").focus(); return signedOut(); }
+  $("send").disabled = true;
+  try {
+    const files = attached.map(f => ({ key: f.key, name: f.name, type: f.type, size: f.size }));
+    const { id } = await api("/api/ceo/task", { method: "POST", body: JSON.stringify({ text, mode: $("mode").value, attachments: files }) });
+    $("prompt").value = ""; attached = []; renderAttach();
+    upsert({ id, text, attachments: files, mode: $("mode").value, status: "queued", outputs: [], createdAt: new Date().toISOString() });
+    await runTask(id);
+  } catch (e) { toast(e.message); doError(e.message); }
+  finally { $("send").disabled = false; }
+}
+
+async function runTask(id) {
+  doThinking();
+  let delegatedShown = false;
+  const poll = setInterval(async () => {
+    try {
+      const t = ((await api("/api/ceo/tasks?limit=10")).items || []).find(x => x.id === id); if (!t) return; upsert(t);
+      if (t.status === "delegated" && !delegatedShown) { delegatedShown = true; doDelegate(t.luciReply); }
+    } catch {}
+  }, 2000);
+  try {
+    const t = await api("/api/ceo/task/" + id + "/run", { method: "POST" });
+    clearInterval(poll); upsert(t);
+    if (t.status === "delegated" && !delegatedShown) { delegatedShown = true; doDelegate(t.luciReply); }
+    finish(t);
+  } catch (e) { clearInterval(poll); toast(e.message); doError("I couldn't finish that: " + e.message); loadTasks(); }
+}
+function finish(t) {
+  loadHistory();
+  if (t.status === "failed") return doError(t.error || "Something went wrong.");
+  if (t.status === "office-working") { if (brain.activity !== "waiting") doDelegate(t.luciReply); watchOffice(t.id); return; }
+  const outs = (t.outputs || []);
+  const media = outs.find(o => o.type !== "text");
+  if (media) { switchTab("out"); openOutput(media.id); }
+  else if (outs.length && t.handledBy === "office") { switchTab("out"); }
+  const line = t.handledBy === "office"
+    ? "OFFIC8 delivered. " + (media ? "Your " + (media.type === "post" ? "post" : media.type) + " is in the Output tab." : (t.officeReply || "").slice(0, 400))
+    : (t.luciReply || "Done.");
+  doDeliver(line);
+}
+const watching = new Set();
+function watchOffice(id) {
+  if (watching.has(id)) return; watching.add(id);
+  const tick = async (n) => { if (n > 120) { watching.delete(id); return; } const t = await refreshTask(id).catch(() => null); if (t && t.status === "done") { watching.delete(id); finish(t); return; } setTimeout(() => tick(n + 1), 30000); };
+  setTimeout(() => tick(0), 30000);
+}
+async function refreshTask(id, manual) {
+  const t = await api("/api/ceo/task/" + id + "/refresh", { method: "POST" }); upsert(t);
+  if (manual) { if (t.status === "done") finish(t); else toast("OFFIC8 is still working on it."); }
+  return t;
+}
+
+// ---------- viewer ----------
+function findOut(id) { return allOutputs().find(o => o.id === id); }
+function markSeen(id) { seenOut.add(id); try { localStorage.setItem("luci3d-seen", JSON.stringify([...seenOut].slice(-500))); } catch {} renderOutputs(); }
+function abs(u) { try { return new URL(u, location.href).href; } catch { return u; } }
+function openOutput(id) {
+  const o = findOut(id); if (!o) return;
+  markSeen(id);
+  $("vTitle").textContent = (o.source === "office" ? "OFFIC8 · " : "LUCI · ") + o.type.toUpperCase() + " · " + (o.title || "");
+  const body = $("vBody"), foot = $("vFoot"); body.innerHTML = ""; foot.innerHTML = "";
+  const btn = (label, fn, pri) => { const b = document.createElement("button"); b.className = "btn" + (pri ? " pri" : ""); b.textContent = label; b.onclick = fn; foot.append(b); return b; };
+  const link = (label, href, dl) => { const a = document.createElement("a"); a.className = "btn"; a.textContent = label; a.href = href; a.target = "_blank"; a.rel = "noopener"; if (dl) a.download = ""; a.style.textDecoration = "none"; foot.append(a); };
+  if (o.type === "post") {
+    const media = (o.media || []).map(m => m.type === "video" ? '<video src="' + esc(m.url) + '" controls playsinline></video>' : '<img src="' + esc(m.url) + '" alt="">').join("");
+    body.innerHTML = '<div class="post"><div class="ph"><div class="av">O8</div><div><div class="nm">Your Page</div><div class="tm">Draft · prepared by OFFIC8 · ' + new Date(o.at).toLocaleString() + '</div></div></div><div class="tx">' + esc(o.text || "") + '</div><div class="md">' + media + '</div><div class="ac"><span>👍 Like</span><span>💬 Comment</span><span>↗ Share</span></div></div>';
+    btn("COPY TEXT", () => navigator.clipboard.writeText(o.text || "").then(() => toast("Copied")));
+    (o.media || []).forEach((m, i) => link("OPEN " + m.type.toUpperCase() + " " + (i + 1), m.url));
+    btn("APPROVE · ASK OFFIC8 TO PUBLISH", () => { closeViewer(); $("prompt").value = "Publish this approved post to our Facebook Page, exactly as written" + ((o.media || []).length ? ", with its media (" + o.media.map(m => abs(m.url)).join(", ") + ")" : "") + ":\n\n" + (o.text || ""); $("mode").value = "office"; switchTab("task"); toast("Check the request, then press GIVE TASK."); }, true);
+  } else if (o.type === "video") {
+    body.innerHTML = '<video src="' + esc(o.url) + '" controls autoplay playsinline></video>'; link("DOWNLOAD", o.url, true);
+  } else if (o.type === "image") {
+    body.innerHTML = '<img src="' + esc(o.url) + '" alt="">'; link("OPEN FULL SIZE", o.url); link("DOWNLOAD", o.url, true);
+  } else if (o.type === "audio") {
+    body.innerHTML = '<audio src="' + esc(o.url) + '" controls autoplay style="width:100%"></audio>'; link("DOWNLOAD", o.url, true);
+  } else if (o.type === "pdf") {
+    body.innerHTML = '<iframe src="' + esc(o.url) + '"></iframe>'; link("OPEN", o.url); link("DOWNLOAD", o.url, true);
+  } else if (o.type === "text") {
+    const pre = document.createElement("pre"); pre.textContent = o.text || "Loading…"; body.append(pre);
+    if (!o.text && o.url) fetch(o.url).then(r => r.text()).then(t => pre.textContent = t.slice(0, 200000)).catch(() => pre.textContent = "Could not load the text.");
+    btn("COPY", () => navigator.clipboard.writeText(pre.textContent).then(() => toast("Copied")));
+    if (o.url) link("DOWNLOAD", o.url, true);
+  } else {
+    const isOffice = /\.(docx?|xlsx?|pptx?)(\?|$)/i.test(o.title || o.url || "");
+    body.innerHTML = '<div style="text-align:center;padding:30px 10px"><div style="font-size:42px">⬚</div><div>' + esc(o.title) + '</div><div class="note">' + (o.size ? (o.size / 1024).toFixed(0) + " KB · " : "") + esc(o.mime || "") + '</div></div>';
+    if (isOffice) { const f = document.createElement("iframe"); f.src = "https://view.officeapps.live.com/op/embed.aspx?src=" + encodeURIComponent(abs(o.url)); body.append(f); }
+    link("DOWNLOAD", o.url, true); link("OPEN", o.url);
+  }
+  $("viewer").classList.add("show");
+}
+function closeViewer() { $("viewer").classList.remove("show"); $("vBody").querySelectorAll("video,audio").forEach(m => m.pause()); }
+$("vClose").onclick = closeViewer; $("viewer").onclick = e => { if (e.target.id === "viewer") closeViewer(); };
+
+// ---------- settings UI ----------
+let curTab = "task";
+function switchTab(t) { curTab = t; document.querySelectorAll(".tabs [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "p-" + t)); setFold(false); }
+function setFold(min) { document.body.classList.toggle("panel-open", !min); $("panel").classList.toggle("min", min); $("fold").textContent = min ? "OPEN" : "× HIDE"; $("fold").title = min ? "Show panel" : "Close settings panel"; if (!min && curTab === "task") { const m = $("msgs"); m.scrollTop = m.scrollHeight; } }
+document.querySelectorAll(".tabs [data-tab]").forEach(b => b.onclick = () => (b.dataset.tab === curTab && !$("panel").classList.contains("min")) ? setFold(true) : switchTab(b.dataset.tab));
+$("fold").onclick = () => setFold(!$("panel").classList.contains("min"));
+$("prompt").onfocus = () => { if ($("panel").classList.contains("min")) switchTab("task"); };
+$("filters").onclick = e => { const f = e.target.dataset.f; if (!f) return; filter = f; $("filters").querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.dataset.f === f)); renderOutputs(); };
+$("send").onclick = giveTask;
+$("prompt").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); giveTask(); } };
+
+function worldAssets() {
+  if (!manifest) return [];
+  const worldPrefix = "map/japanese-winter/";
+  return manifest.assets.filter(a => a.path === manifest.map || a.path.startsWith(worldPrefix));
+}
+function renderAssets() {
+  if (!manifest || !$("assetList")) return;
+  const assets = worldAssets();
+  const rows = assets.map(a => '<div class="asset"><i class="' + (a.present ? "ok" : "") + '"></i><span title="' + esc(a.path) + '">' + esc(a.path) + '</span></div>');
+  $("assetList").innerHTML = rows.join("") || '<div class="note">No Japanese Winter world files found. Upload the world FBX and its textures.</div>';
+  const missing = assets.filter(a => !a.present).length;
+  const importButton = $("importDrive");
+  if (importButton) { importButton.textContent = !assets.length ? "NO WORLD FILES FOUND" : missing ? "IMPORT " + missing + " MISSING WORLD FILES" : "WORLD FILES READY ✓"; importButton.disabled = !assets.length || !missing; }
+}
+let importing = false;
+if ($("importDrive")) $("importDrive").onclick = () => importMissing(false);
+async function importMissing(auto) {
+  if (!adminKey) return signedOut();
+  if (importing) return; importing = true;
+  try { await importBody(auto); } finally { importing = false; }
+}
+async function importBody(auto) {
+  const missing = worldAssets().filter(a => !a.present); let ok = 0, fail = [];
+  for (let i = 0; i < missing.length; i++) {
+    loader((auto ? "First-time setup · " : "") + "Copying " + missing[i].path.split("/").pop() + " (" + (i + 1) + "/" + missing.length + ")", i / missing.length);
+    try { await api("/api/3d/import-drive", { method: "POST", body: JSON.stringify({ id: missing[i].id }) }); ok++; }
+    catch (e) { fail.push(missing[i].path); if (i === 0 && /share|sign-in|HTTP/i.test(e.message)) { loader(null); $("assetNote").textContent = e.message; return toast("Drive refused: " + e.message, 8000); } }
+  }
+  loader(null); manifest = await api("/api/3d/assets"); renderAssets();
+  toast("Imported " + ok + " file(s)" + (fail.length ? ", " + fail.length + " failed" : "") + ". Building LUCI's world…");
+  if (ok) { await boot(true); frameRoom(); }
+}
+if ($("uploadBtn")) $("uploadBtn").onclick = () => adminKey ? $("uploadInput")?.click() : signedOut();
+if ($("uploadInput")) $("uploadInput").onchange = async e => {
+  const files = [...e.target.files]; let i = 0;
+  for (const f of files) {
+    const known = manifest.assets.find(a => a.path.split("/").pop().toLowerCase() === f.name.toLowerCase());
+    let path = known?.path;
+    if (!path && /\.fbx$/i.test(f.name) && /лофт|loft|ватафк|winter|japanese/i.test(f.name)) path = manifest.map;
+    if (!path) path = /\.(fbx)$/i.test(f.name) ? "anim/" + f.name : /\.(png|jpe?g|tga|webp)$/i.test(f.name) ? "map/japanese-winter/textures/" + f.name : "extra/" + f.name;
+    loader("Uploading " + f.name + " → " + path, i++ / files.length);
+    try { await api("/api/3d/assets/" + enc(path), { method: "PUT", body: f, headers: { "content-type": f.type || "application/octet-stream" } }); }
+    catch (err) { toast(f.name + ": " + err.message); }
+  }
+  loader(null); e.target.value = ""; manifest = await api("/api/3d/assets"); renderAssets(); toast("Uploaded. Press RELOAD SCENE.");
+};
+if ($("buildPack")) $("buildPack").onclick = () => buildPack().catch(e => { loader(null); toast(e.message); });
+if ($("reload")) $("reload").onclick = () => boot(true);
+$("saveKey").onclick = async () => {
+  const pin = $("adminKey").value.trim(); if (!pin) return;
+  $("saveKey").disabled = true;
+  try {
+    const d = await api("/api/admin/login", { method: "POST", body: JSON.stringify({ pin }) });
+    adminKey = d.token; try { localStorage.setItem("luci-owner", adminKey); } catch {}
+    $("adminKey").value = ""; toast("Signed in."); await boot(true); loadTasks(); linkStatus();
+  } catch (e) { toast(e.message); } finally { $("saveKey").disabled = false; }
+};
+$("signOut").onclick = () => { signedOut("Signed out."); linkStatus(); };
+$("pair").onclick = async () => { try { await api("/api/office-link/pair", { method: "POST", body: JSON.stringify({ pin: $("pin").value, name: "LUCI CEO" }) }); $("pin").value = ""; toast("LUCI is linked to OFFIC8."); linkStatus(); } catch (e) { toast(e.message); } };
+async function linkStatus() {
+  if (!adminKey) { $("linkStatus").textContent = "Office link: sign in with your PIN first"; return; }
+  try { const s = await api("/api/office-link/status"); $("linkStatus").textContent = s.linked ? "Office link: connected ✓" : "Office link: " + (s.error || "not paired — enter the OFFIC8 app PIN"); }
+  catch (e) { $("linkStatus").textContent = "Office link: " + e.message; }
+}
+function bindSettings() {
+  for (const [id, key] of [["mapScale", "mapScale"], ["mapRot", "mapRot"], ["floorOff", "floorOff"], ["charScale", "charScale"]]) {
+    const el=$(id); if (!el) continue;
+    el.value = S[key]; el.oninput = () => { S[key] = Number(el.value); save(); if (key === "charScale") { if (luci) luci.root.scale.setScalar(S.charScale); } else if (mapRoot) applyMapTransform(); };
+  }
+  for (const id of ["hideCeil", "martial", "follow", "shadows", "voice"]) {
+    const el=$(id); if (!el) continue;
+    el.checked = !!S[id]; el.onchange = () => { S[id] = el.checked; save(); if (id === "hideCeil") for (const m of ceilMeshes) m.visible = !S.hideCeil; if (id === "shadows" && renderer) { renderer.shadowMap.enabled = S.shadows; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); } };
+  }
+  document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { placing = b.dataset.place; const p=$("placing"); if (!p) return; p.textContent = "Click the floor to place the " + ({ dojo: "dojo (idle training spot)", desk: "desk" })[placing] + " · Esc to cancel"; p.classList.add("show"); setFold(true); });
+}
+// Collision-editor controls are optional; the simplified room UI omits them.
+const walkModeEl=$("walkMode"); if(walkModeEl) walkModeEl.onclick=()=>startCollisionEditor("walkable");
+const blockModeEl=$("blockMode"); if(blockModeEl) blockModeEl.onclick=()=>startCollisionEditor("blocked");
+const eraseModeEl=$("eraseMode"); if(eraseModeEl) eraseModeEl.onclick=()=>startCollisionEditor("erase");
+const brushSizeEl=$("brushSize"); if(brushSizeEl) brushSizeEl.oninput=()=>{const v=$("brushValue"); if(v) v.textContent=Number(brushSizeEl.value).toFixed(2);};
+const clearWalkEl=$("clearWalk"); if(clearWalkEl) clearWalkEl.onclick=()=>{collisionData.walkable=[];refreshCollisionOverlay();updateCollisionStatus();};
+const clearBlockEl=$("clearBlock"); if(clearBlockEl) clearBlockEl.onclick=()=>{collisionData.blocked=[];refreshCollisionOverlay();updateCollisionStatus();};
+const saveCollisionEl=$("saveCollision"); if(saveCollisionEl) saveCollisionEl.onclick=saveCollision;
+const exitCollisionEl=$("exitCollision"); if(exitCollisionEl) exitCollisionEl.onclick=exitCollisionEditor;
+function fillClipTest() { if (!luci) return; $("clipTest").innerHTML = Object.keys(luci.actions).map(n => '<option>' + esc(n) + '</option>').join(""); }
+$("playTest").onclick = async () => { const n = $("clipTest").value; if (!n) return; const g = newGen("idle"); await play(n, { once: true }); if (g === brain.gen) { brain.activity = "idle"; setBrainIdle(); } };
+
+// place spots by clicking the floor
+let placing = null; const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let downAt = null;
+canvas.addEventListener("pointerdown", e => {
+  downAt=[e.clientX,e.clientY];
+  if(collisionMode){paintPointerDown=true;canvas.setPointerCapture(e.pointerId);paintAt(e.clientX,e.clientY);e.preventDefault();}
+});
+canvas.addEventListener("pointermove",e=>{if(collisionMode&&paintPointerDown){paintAt(e.clientX,e.clientY);e.preventDefault();}});
+function stopPaint(){paintPointerDown=false;lastPaintPoint=null;}
+canvas.addEventListener("pointerup",e=>{
+  if(collisionMode){if(paintPointerDown)paintAt(e.clientX,e.clientY);stopPaint();return;}
+  if(!placing||!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)return;
+  const r=canvas.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,camera);
+  groundPlane.position.y=floorY;const hit=ray.intersectObject(groundPlane)[0];if(!hit)return;
+  S.spots[placing]=[hit.point.x,hit.point.z];save();placeProps();toast(placing.toUpperCase()+" placed.");placing=null;$("placing").classList.remove("show");
+  if(brain.activity==="idle"){brain.activity="loading";setBrainIdle();}
+});
+canvas.addEventListener("pointercancel",stopPaint);
+addEventListener("keydown", e => { if (e.key === "Escape") { placing = null; if(collisionMode) exitCollisionEditor(); $("placing").classList.remove("show"); closeViewer(); } });
+
+// ---------- you drive Luci: WASD / arrow keys (Shift = run) and a touch pad ----------
+const keys = new Set(); let padVec = { x: 0, y: 0 }, lastDrive = 0, driving = false;
+if (matchMedia("(pointer: coarse)").matches || "ontouchstart" in window) document.body.classList.add("touch");
+addEventListener("keydown", e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) { keys.add(k); if (k.startsWith("arrow")) e.preventDefault(); } });
+addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+addEventListener("blur", () => keys.clear());
+(() => {
+  const pad = $("pad"), knob = $("padKnob"); let id = null;
+  const set = e => { const r = pad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let x = (e.clientX - cx) / (r.width / 2), y = (e.clientY - cy) / (r.height / 2); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } padVec = { x, y }; knob.style.transform = "translate(" + x * 37 + "px," + y * 37 + "px)"; };
+  pad.addEventListener("pointerdown", e => { id = e.pointerId; pad.setPointerCapture(id); set(e); e.preventDefault(); });
+  pad.addEventListener("pointermove", e => { if (e.pointerId === id) set(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; padVec = { x: 0, y: 0 }; knob.style.transform = ""; };
+  pad.addEventListener("pointerup", end); pad.addEventListener("pointercancel", end);
+})();
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), mv = new THREE.Vector3();
+function drive(dt) {
+  if (!luci) return;
+  let x = padVec.x, z = padVec.y;
+  if (keys.has("a") || keys.has("arrowleft")) x -= 1; if (keys.has("d") || keys.has("arrowright")) x += 1;
+  if (keys.has("w") || keys.has("arrowup")) z -= 1; if (keys.has("s") || keys.has("arrowdown")) z += 1;
+  const mag = Math.min(1, Math.hypot(x, z));
+  if (mag < .12) { if (driving) { driving = false; playRole("idle", { fade: .2 }); } if (brain.activity === "manual" && performance.now() - lastDrive > 25000) { brain.activity = "idle"; setBrainIdle(); } return; }
+  if (brain.activity !== "manual") { newGen("manual"); }
+  camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); right.crossVectors(fwd, camera.up).normalize();
+  mv.copy(fwd).multiplyScalar(-z).addScaledVector(right, x).normalize();
+  const run = keys.has("shift") || mag > .85;
+  if (!driving || driving !== (run ? "run" : "walk")) { driving = run ? "run" : "walk"; playRole(run && hasRole("run") ? "run" : hasRole("walk") ? "walk" : "idle", { fade: .2 }); }
+  const sp = (run && hasRole("run") ? 3.4 : 1.4) * S.charScale * Math.max(.4, mag);
+  const p = luci.root.position;
+  const travel = sp * dt;
+  let remaining = travel;
+  while (remaining > .0001) {
+    const step = Math.min(.18, remaining);
+    if (!terrainMove(p, mv, step)) {
+      // Slide along a wall instead of pushing Luci through it.
+      const side = new THREE.Vector3(-mv.z, 0, mv.x);
+      if (!terrainMove(p, side, step) && !terrainMove(p, side.negate(), step)) break;
+    }
+    remaining -= step;
+  }
+  const b = mapBox, m = TERRAIN.radius;
+  p.x = Math.min(b.max.x - m, Math.max(b.min.x + m, p.x));
+  p.z = Math.min(b.max.z - m, Math.max(b.min.z + m, p.z));
+  faceTowards(tmp.copy(p).add(mv), dt, 12); faceGoal = null;
+  lastDrive = performance.now();
+}
+
+// ---------- ACTIONS menu ----------
+const ACTION_GROUPS = [["Martial arts", "martial"], ["Dance", "celebrate"], ["Moods", "angry"], ["Moods", "think"], ["Moods", "talk"], ["Sit", "sit"], ["Sit", "type"], ["Sit", "drink"]];
+const LOOP_ROLES = new Set(["sit", "type", "drink", "talk"]);
+function buildActions() {
+  const menu = $("actMenu"); if (!luci) { menu.innerHTML = '<b>LOADING…</b>'; return; }
+  const groups = {};
+  for (const [g, role] of ACTION_GROUPS) for (const n of luci.roles[role] || []) (groups[g] ||= []).push([n, role]);
+  let html = "";
+  for (const [g, list] of Object.entries(groups)) html += '<b>' + esc(g.toUpperCase()) + '</b>' + list.map(([n, r]) => '<button data-act="' + esc(n) + '" data-role="' + r + '">' + esc(n.replace(/ \(1\)$/, "")) + '</button>').join("");
+  html += '<b>GO TO</b><button data-go="desk">Her desk</button><button data-go="dojo">Training spot</button><b>MODE</b><button data-go="train">Resume training</button>';
+  menu.innerHTML = html;
+  menu.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => { menu.classList.remove("show"); const g = newGen("manual"); faceGoal = camera.position.clone(); lastDrive = performance.now();
+    if (LOOP_ROLES.has(b.dataset.role)) { play(b.dataset.act); return; }
+    await play(b.dataset.act, { once: true }); if (g === brain.gen) playRole("idle"); });
+  menu.querySelectorAll("[data-go]").forEach(b => b.onclick = async () => { menu.classList.remove("show");
+    if (b.dataset.go === "train") { brain.activity = "idle"; setBrainIdle(); return; }
+    const g = newGen("manual"); lastDrive = performance.now() + 30000; await walkTo(spotVec(b.dataset.go)); if (g === brain.gen) playRole(b.dataset.go === "desk" && hasRole("sit") ? "sit" : "idle"); });
+}
+$("actBtn").onclick = e => { e.stopPropagation(); buildActions(); $("actMenu").classList.toggle("show"); };
+addEventListener("click", e => { if (!e.target.closest(".actwrap")) $("actMenu").classList.remove("show"); });
+
+// ---------- loop ----------
+const clock = new THREE.Clock(); const tmp = new THREE.Vector3(), lastTarget = new THREE.Vector3();
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener("resize", resize); resize();
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
+  drive(dt);
+  if (luci) {
+    luci.mixer.update(dt);
+    if (moveTo) {
+      const p = luci.root.position, d = tmp.copy(moveTo.target).sub(p); d.y = 0; const dist = d.length();
+      if (dist < .08) { const r = moveTo.resolve; moveTo = null; playRole("idle", { fade: .2 }); r(); }
+      else {
+        faceTowards(moveTo.target, dt, 10);
+        const direction = d.normalize();
+        const step = Math.min(dist, moveTo.speed * dt);
+        if (!terrainMove(p, direction, step)) { const r = moveTo.resolve; moveTo = null; playRole("idle", { fade: .2 }); r(); }
+      }
+    } else if (faceGoal) faceTowards(faceGoal, dt, 5);
+    luci.root.position.y = floorY;
+    if (luci.fake) { const k = brain.activity === "idle" ? 1 : 2.5; luci.model.position.y = Math.abs(Math.sin(t * k * 2)) * .04; if (moveTo) luci.model.rotation.z = Math.sin(t * 9) * .05; }
+    if (S.follow) {
+      tmp.copy(luci.root.position); tmp.y += 1.1;
+      const delta = tmp.clone().sub(controls.target).multiplyScalar(Math.min(1, dt * 2.5));
+      controls.target.add(delta); camera.position.add(delta);
+    }
+    // speech bubble above her head
+    const b = $("bubble");
+    if (b.classList.contains("show")) {
+      if (performance.now() > bubbleUntil) b.classList.remove("show");
+      tmp.copy(luci.root.position); tmp.y += 1.95 * S.charScale; tmp.project(camera);
+      b.style.left = ((tmp.x + 1) / 2 * innerWidth) + "px"; b.style.top = ((1 - tmp.y) / 2 * innerHeight) + "px";
+    }
+  }
+  deskGroup.userData.screen.material.opacity = brain.activity === "working" || brain.activity === "waiting" ? .55 + Math.sin(t * 6) * .15 : .25;
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+function frameRoom() {
+  const c = mapBox.getCenter(new THREE.Vector3()), s = mapBox.getSize(new THREE.Vector3());
+  const r = Math.min(40, Math.max(3.5, Math.hypot(s.x, s.z) * .5));
+  const fov = THREE.MathUtils.degToRad(camera.fov), fit = r / Math.sin(Math.min(fov, fov * camera.aspect) / 2) * .82;
+  controls.target.set(c.x, floorY + .9, c.z);
+  camera.position.set(c.x + fit * .55, floorY + fit * .62, c.z + fit * .58);
+  controls.maxDistance = Math.max(45, fit * 2);
+}
+// ---------- boot ----------
+async function boot(again) {
+  setState("loading");
+  try { manifest = adminKey ? await api("/api/3d/assets") : null; } catch (e) { manifest = null; if (e.status !== 401) toast("Could not read 3D files: " + e.message); }
+  if (!manifest) { manifest = { assets: [], extra: [], base: "", map: "", clipPack: "" }; if (!adminKey) signedOut("Enter your PIN to open the 3D room."); }
+  renderAssets();
+  await loadMap();
+  await loadLuci();
+  // Reframe after the room and character exist; keep the entire compact room in view.
+  controls.target.set(0, 0.95, 0);
+  camera.position.set(11, 9, 12);
+  camera.near = 0.05; camera.far = 150; camera.updateProjectionMatrix();
+  controls.minDistance = 4; controls.maxDistance = 28; controls.maxPolarAngle = THREE.MathUtils.degToRad(82);
+  controls.update();
+  brain.activity = "loading"; setBrainIdle();
+  // World assets are intentionally not auto-imported in the compact room build.
+}
+bindSettings(); renderAll(); frame();
+boot().then(() => { loadTasks(); linkStatus(); });
+</script>
+</body></html>
